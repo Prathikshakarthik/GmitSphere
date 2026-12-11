@@ -1,0 +1,3609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GMITSphere — College Student Database & LMS</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              200: '#c7d2fe',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              800: '#3730a3',
+              900: '#312e81',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-800">
+
+  <!-- App Root -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Global Modal Container -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 overflow-y-auto">
+    <div id="modal-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden fade-in">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+        <h3 id="modal-title" class="text-lg font-semibold text-slate-900">Modal</h3>
+        <button id="modal-close-btn" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modal-body" class="p-6 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal Container -->
+  <div id="confirm-root" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-6 fade-in">
+      <div class="flex items-start gap-4">
+        <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1">
+          <h3 id="confirm-title" class="text-base font-semibold text-slate-900">Confirm Action</h3>
+          <p id="confirm-message" class="text-sm text-slate-500 mt-1">Are you sure you want to proceed?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-3 mt-6">
+        <button id="confirm-cancel" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Cancel</button>
+        <button id="confirm-ok" class="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-root" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Main Application Script (ES Module with Firebase) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signInWithCustomToken,
+      signInAnonymously,
+      sendPasswordResetEmail,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      setDoc,
+      getDoc,
+      getDocs,
+      updateDoc,
+      deleteDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. FIREBASE CONFIGURATION & INITIALIZATION
+    // Replace firebaseConfig with your own Firebase Web App config when self-hosting
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'gmitsphere-college-portal';
+    let firebaseConfig = null;
+    try {
+      firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    } catch (e) {
+      console.error("Failed to parse __firebase_config:", e);
+    }
+
+    let app = null;
+    let auth = null;
+    let db = null;
+
+    try {
+      if (firebaseConfig && Object.keys(firebaseConfig).length > 0) {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+      }
+    } catch (e) {
+      console.error("Firebase initialization error:", e);
+    }
+
+    const getColRef = (colName) => collection(db, 'artifacts', appId, 'public', 'data', colName);
+    const getDocRef = (colName, id) => doc(db, 'artifacts', appId, 'public', 'data', colName, id);
+    const getUserProfileRef = (uid) => doc(db, 'artifacts', appId, 'users', uid, 'profile', 'info');
+
+    // =========================================================================
+    // 2. APPLICATION STATE (ZERO PRE-POPULATED STUDENT OR MOCK DATA)
+    // =========================================================================
+    const state = {
+      authReady: false,
+      user: null,
+      userProfile: null,
+      dbConnected: false,
+      role: null, // null | 'hod' | 'teacher' | 'student'
+      activeTab: 'dashboard',
+      mobileMenuOpen: false,
+      currentStudent: null,
+      isSigningUpOrIn: false,
+      authScreen: {
+        mode: 'signin', // 'signin' | 'signup' | 'forgot'
+        selectedRole: 'student', // 'student' | 'teacher' | 'hod'
+        showPassword: false,
+        showConfirmPassword: false,
+        passwordValue: '',
+        errorMsg: '',
+        infoMsg: '',
+        submitting: false
+      },
+
+      // Live Firestore Collections (Completely clean on start)
+      students: [],
+      teachers: [],
+      classAssignments: [],
+      courses: [],
+      lessonPlans: [],
+      attendance: [],
+      assignments: [],
+      materials: [],
+      marks: [],
+      quizzes: [],
+      surveys: [],
+      announcements: [],
+      calendarEvents: [],
+      settings: {
+        collegeName: 'G Madegowda Institute of Technology (GMIT)',
+        departmentName: 'Department of Computer Science & Engineering',
+        academicYear: '2026-2027',
+        currentSemester: '1 - Semester'
+      },
+
+      // UI Filters & Active Selections
+      studentSearch: '',
+      studentSemFilter: 'ALL',
+      studentSecFilter: 'ALL',
+      attSelectedDate: new Date().toISOString().split('T')[0],
+      attSelectedAllocationId: '',
+      attSelectedSem: '1 - Semester',
+      attSelectedSec: 'A',
+      attSelectedCourse: '',
+      selectedCalendarDate: new Date().toISOString().split('T')[0],
+      coSelectedCourse: '',
+      coSelectedType: 'CIA',
+      lessonPlanCourse: '',
+      expandedSubject: null
+    };
+
+    const unsubscribers = [];
+
+    // =========================================================================
+    // 3. UTILITY FUNCTIONS (ESCAPING, TOASTS, MODALS, CONFIRMATIONS)
+    // =========================================================================
+    function esc(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'success') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-slate-900 text-white border-slate-800',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-indigo-600 text-white border-indigo-700'
+      };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium fade-in ${colors[type] || colors.success}`;
+      toast.innerHTML = `<span class="flex-1">${esc(message)}</span>`;
+      root.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => toast.remove(), 200);
+      }, 3200);
+    }
+
+    function openModal(title, htmlContent) {
+      const root = document.getElementById('modal-root');
+      const titleEl = document.getElementById('modal-title');
+      const bodyEl = document.getElementById('modal-body');
+      if (!root || !titleEl || !bodyEl) return;
+      titleEl.textContent = title;
+      bodyEl.innerHTML = htmlContent;
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      if (!root) return;
+      root.classList.add('hidden');
+      root.classList.remove('flex');
+    }
+
+    document.getElementById('modal-close-btn')?.addEventListener('click', closeModal);
+    document.getElementById('modal-root')?.addEventListener('click', (e) => {
+      if (e.target.id === 'modal-root') closeModal();
+    });
+
+    function openConfirm(title, message, onConfirm, okLabel = 'Delete') {
+      const root = document.getElementById('confirm-root');
+      const titleEl = document.getElementById('confirm-title');
+      const msgEl = document.getElementById('confirm-message');
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+      if (!root || !titleEl || !msgEl || !okBtn || !cancelBtn) return;
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      okBtn.textContent = okLabel;
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+
+      const cleanup = () => {
+        root.classList.add('hidden');
+        root.classList.remove('flex');
+        okBtn.replaceWith(okBtn.cloneNode(true));
+        cancelBtn.replaceWith(cancelBtn.cloneNode(true));
+      };
+
+      document.getElementById('confirm-cancel').addEventListener('click', cleanup);
+      document.getElementById('confirm-ok').addEventListener('click', async () => {
+        cleanup();
+        await onConfirm();
+      });
+    }
+
+    // =========================================================================
+    // 4. FIREBASE AUTHENTICATION & REAL-TIME LISTENERS
+    // =========================================================================
+    async function ensureBaseFirebaseSession() {
+      if (!auth) return null;
+      if (auth.currentUser) return auth.currentUser;
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+        return cred.user;
+      }
+      const cred = await signInAnonymously(auth);
+      return cred.user;
+    }
+
+    function emailToDocId(email) {
+      return email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+    }
+
+    async function initFirebase() {
+      if (!auth || !db) {
+        state.authReady = true;
+        render();
+        return;
+      }
+
+      onAuthStateChanged(auth, async (user) => {
+        state.user = user;
+        if (user) {
+          state.dbConnected = true;
+          if (!state.isSigningUpOrIn && !state.userProfile) {
+            try {
+              const profSnap = await getDoc(getUserProfileRef(user.uid));
+              if (profSnap.exists()) {
+                state.userProfile = profSnap.data();
+                state.role = state.userProfile.role || null;
+              }
+            } catch (err) {
+              console.error("Error fetching user profile:", err);
+            }
+          }
+          if (state.role) {
+            attachFirestoreListeners();
+          }
+        } else {
+          state.userProfile = null;
+          state.role = null;
+          state.currentStudent = null;
+          state.dbConnected = false;
+          unsubscribers.forEach(u => u());
+          unsubscribers.length = 0;
+        }
+        state.authReady = true;
+        render();
+      });
+    }
+
+    function syncCurrentStudentRecord() {
+      if (state.role !== 'student' || !state.user) {
+        state.currentStudent = null;
+        return;
+      }
+      const userEmail = (state.userProfile?.email || state.user.email || '').toLowerCase();
+      const userUsn = (state.userProfile?.usn || '').toUpperCase();
+      const found = state.students.find(s =>
+        s.uid === state.user.uid ||
+        (userUsn && (s.usn || '').toUpperCase() === userUsn) ||
+        (userEmail && (s.email || '').toLowerCase() === userEmail)
+      );
+      if (found) {
+        state.currentStudent = found;
+      } else {
+        state.currentStudent = {
+          id: state.user.uid,
+          uid: state.user.uid,
+          fullName: state.userProfile?.name || (userEmail ? userEmail.split('@')[0] : 'Student'),
+          usn: state.userProfile?.usn || 'NOT-ASSIGNED',
+          email: state.userProfile?.email || state.user.email || '',
+          mobile: state.userProfile?.mobile || '',
+          course: state.userProfile?.branch || 'B.E. Engineering',
+          semester: state.userProfile?.semester || state.settings.currentSemester,
+          section: state.userProfile?.section || 'A',
+          dob: '',
+          gender: '',
+          guardianName: '',
+          guardianPhone: ''
+        };
+      }
+    }
+
+    function attachFirestoreListeners() {
+      unsubscribers.forEach(u => u());
+      unsubscribers.length = 0;
+
+      const collectionsToSync = [
+        'students', 'teachers', 'classAssignments', 'courses', 'lessonPlans', 'attendance',
+        'assignments', 'materials', 'marks', 'quizzes', 'surveys',
+        'announcements', 'calendarEvents'
+      ];
+
+      collectionsToSync.forEach((colName) => {
+        const unsub = onSnapshot(
+          getColRef(colName),
+          (snapshot) => {
+            state[colName] = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            if (colName === 'students') {
+              syncCurrentStudentRecord();
+            }
+            render();
+          },
+          (error) => console.error(`Firestore error on ${colName}:`, error)
+        );
+        unsubscribers.push(unsub);
+      });
+
+      const settingsUnsub = onSnapshot(
+        getDocRef('settings', 'collegeConfig'),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            state.settings = { ...state.settings, ...docSnap.data() };
+            render();
+          }
+        },
+        (error) => console.error("Settings sync error:", error)
+      );
+      unsubscribers.push(settingsUnsub);
+    }
+
+    async function safeAddDoc(colName, data) {
+      if (!state.user || !db) {
+        showToast('Database connection unavailable.', 'error');
+        return null;
+      }
+      try {
+        return await addDoc(getColRef(colName), { ...data, createdAt: new Date().toISOString() });
+      } catch (err) {
+        console.error(`Error adding to ${colName}:`, err);
+        showToast('Failed to save record.', 'error');
+        return null;
+      }
+    }
+
+    async function safeSetDoc(colName, id, data) {
+      if (!state.user || !db) return;
+      try {
+        await setDoc(getDocRef(colName, id), { ...data, updatedAt: new Date().toISOString() }, { merge: true });
+      } catch (err) {
+        console.error(`Error setting ${colName}/${id}:`, err);
+        showToast('Failed to update record.', 'error');
+      }
+    }
+
+    async function safeUpdateDoc(colName, id, data) {
+      if (!state.user || !db) return;
+      try {
+        await updateDoc(getDocRef(colName, id), { ...data, updatedAt: new Date().toISOString() });
+      } catch (err) {
+        console.error(`Error updating ${colName}/${id}:`, err);
+        showToast('Failed to update record.', 'error');
+      }
+    }
+
+    async function safeDeleteDoc(colName, id) {
+      if (!state.user || !db) return;
+      try {
+        await deleteDoc(getDocRef(colName, id));
+      } catch (err) {
+        console.error(`Error deleting ${colName}/${id}:`, err);
+        showToast('Failed to delete record.', 'error');
+      }
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION CONFIGURATION BY ROLE
+    // =========================================================================
+    function getNavItems(role) {
+      if (role === 'hod') {
+        return [
+          { id: 'dashboard', label: 'HOD Control Center', icon: 'layout-dashboard', group: 'Administration' },
+          { id: 'students', label: 'Student Database', icon: 'users', group: 'Administration' },
+          { id: 'teachers', label: 'Faculty & Class Allocation', icon: 'book-user', group: 'Administration' },
+          { id: 'curriculum', label: 'Curriculum Structure', icon: 'book-open', group: 'Academics' },
+          { id: 'lesson-plans', label: 'Theory Lesson Plans', icon: 'file-spreadsheet', group: 'Academics' },
+          { id: 'co-attainment', label: 'CO Attainment', icon: 'bar-chart-3', group: 'Academics' },
+          { id: 'attendance', label: 'Attendance Records', icon: 'check-square', group: 'Operations' },
+          { id: 'marks', label: 'Assessment Marks', icon: 'award', group: 'Operations' },
+          { id: 'assignments', label: 'Assignments', icon: 'clipboard-list', group: 'Operations' },
+          { id: 'materials', label: 'Shared Materials', icon: 'folder-open', group: 'Operations' },
+          { id: 'calendar', label: 'Academic Calendar', icon: 'calendar-days', group: 'Campus Life' },
+          { id: 'quizzes', label: 'Quizzes', icon: 'help-circle', group: 'Campus Life' },
+          { id: 'surveys', label: 'Surveys', icon: 'message-square', group: 'Campus Life' },
+          { id: 'announcements', label: 'Announcements', icon: 'megaphone', group: 'Campus Life' },
+          { id: 'settings', label: 'College Settings', icon: 'settings', group: 'System' }
+        ];
+      }
+      if (role === 'teacher') {
+        return [
+          { id: 'dashboard', label: 'Faculty Dashboard', icon: 'layout-dashboard', group: 'Overview' },
+          { id: 'my-classes', label: 'My Classes & Subjects', icon: 'layers', group: 'Classroom Management' },
+          { id: 'students', label: 'Class Student Roster', icon: 'user-plus', group: 'Classroom Management' },
+          { id: 'attendance', label: 'Mark Class Attendance', icon: 'check-square', group: 'Classroom Management' },
+          { id: 'marks', label: 'Enter Student Marks', icon: 'award', group: 'Classroom Management' },
+          { id: 'assignments', label: 'Assignments', icon: 'clipboard-list', group: 'Academics' },
+          { id: 'materials', label: 'Share Study Material', icon: 'folder-open', group: 'Academics' },
+          { id: 'curriculum', label: 'Curriculum Structure', icon: 'book-open', group: 'Academics' },
+          { id: 'lesson-plans', label: 'Theory Lesson Plans', icon: 'file-spreadsheet', group: 'Academics' },
+          { id: 'calendar', label: 'My Schedule', icon: 'calendar-days', group: 'Engagement' },
+          { id: 'quizzes', label: 'Quizzes', icon: 'help-circle', group: 'Engagement' },
+          { id: 'surveys', label: 'Surveys', icon: 'message-square', group: 'Engagement' },
+          { id: 'announcements', label: 'Announcements', icon: 'megaphone', group: 'Engagement' }
+        ];
+      }
+      return [
+        { id: 'dashboard', label: 'Home', icon: 'home', group: 'Student Portal' },
+        { id: 'calendar', label: 'My Calendar', icon: 'calendar', group: 'Academics' },
+        { id: 'attendance', label: 'My Attendance', icon: 'check-circle', group: 'Academics' },
+        { id: 'assignments', label: 'Assignments', icon: 'file-text', group: 'Academics' },
+        { id: 'materials', label: 'Shared Materials', icon: 'share-2', group: 'Academics' },
+        { id: 'marks', label: 'Student Marks', icon: 'bar-chart-2', group: 'Academics' },
+        { id: 'quizzes', label: 'Quiz', icon: 'help-circle', group: 'Activities' },
+        { id: 'surveys', label: 'Survey', icon: 'clipboard-check', group: 'Activities' },
+        { id: 'announcements', label: 'Announcements', icon: 'bell', group: 'Activities' },
+        { id: 'curriculum', label: 'Curriculum Structure', icon: 'layers', group: 'Reports' },
+        { id: 'lesson-plans', label: 'Theory Lesson Plan', icon: 'book', group: 'Reports' },
+        { id: 'co-attainment', label: 'Student CO Attainment', icon: 'trending-up', group: 'Reports' },
+        { id: 'profile', label: 'My Profile', icon: 'user', group: 'Account' }
+      ];
+    }
+
+    // =========================================================================
+    // 6. MAIN APPLICATION SHELL RENDERER
+    // =========================================================================
+    function render() {
+      const appEl = document.getElementById('app');
+      if (!appEl) return;
+
+      try {
+        if (!state.authReady) {
+          appEl.innerHTML = `
+            <div class="min-h-screen flex flex-col items-center justify-center bg-slate-50 p-6">
+              <div class="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-200 animate-pulse mb-4">
+                <i data-lucide="graduation-cap" class="w-7 h-7"></i>
+              </div>
+              <h1 class="text-xl font-bold text-slate-900">GMITSphere</h1>
+              <p class="text-sm text-slate-500 mt-1">Loading institutional workspace...</p>
+            </div>
+          `;
+          if (window.lucide) lucide.createIcons();
+          return;
+        }
+
+        if (!state.user || !state.role) {
+          appEl.innerHTML = renderAuthGateway();
+          if (window.lucide) lucide.createIcons();
+          bindAuthGatewayEvents();
+          return;
+        }
+
+        if (state.role === 'student' && !state.currentStudent) {
+          syncCurrentStudentRecord();
+        }
+
+        const navItems = getNavItems(state.role);
+        const currentNav = navItems.find(n => n.id === state.activeTab) || navItems[0];
+
+        const groupedNav = navItems.reduce((acc, item) => {
+          if (!acc[item.group]) acc[item.group] = [];
+          acc[item.group].push(item);
+          return acc;
+        }, {});
+
+        const roleBadge = {
+          hod: { label: 'HOD Admin', bg: 'bg-indigo-600 text-white' },
+          teacher: { label: 'Faculty', bg: 'bg-emerald-600 text-white' },
+          student: { label: 'Student', bg: 'bg-sky-600 text-white' }
+        }[state.role] || { label: 'User', bg: 'bg-indigo-600 text-white' };
+
+        const displayName = state.role === 'student'
+          ? (state.currentStudent?.fullName || state.userProfile?.name || 'Student')
+          : (state.userProfile?.name || (state.role === 'hod' ? 'Head of Department' : 'Faculty Member'));
+
+        const activeEmail = state.userProfile?.email || state.user?.email || '';
+        const displaySub = state.role === 'student'
+          ? (state.currentStudent?.usn || activeEmail)
+          : `${state.userProfile?.department || 'CSE'} • ${roleBadge.label}`;
+
+        appEl.innerHTML = `
+          <div class="min-h-screen flex bg-slate-50">
+            ${state.mobileMenuOpen ? `<div id="mobile-backdrop" class="fixed inset-0 bg-slate-900/40 z-30 lg:hidden backdrop-blur-xs"></div>` : ''}
+
+            <!-- Sidebar -->
+            <aside class="fixed lg:sticky top-0 left-0 z-40 h-screen w-68 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 ${state.mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}">
+              <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-200">
+                    <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <div class="font-bold text-slate-900 text-base leading-tight">GMITSphere</div>
+                    <div class="text-[11px] font-medium text-slate-400 truncate max-w-[140px]">${esc(state.settings.departmentName)}</div>
+                  </div>
+                </div>
+                <button id="close-sidebar-btn" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                  <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+              </div>
+
+              <!-- Active Role Card -->
+              <div class="px-4 py-3 border-b border-slate-100">
+                <div class="bg-slate-50 rounded-xl p-3 flex items-center gap-3 border border-slate-100">
+                  <div class="w-9 h-9 rounded-lg ${roleBadge.bg} flex items-center justify-center font-bold text-sm shrink-0">
+                    ${esc(displayName.charAt(0).toUpperCase())}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="text-xs font-semibold text-slate-900 truncate">${esc(displayName)}</div>
+                    <div class="text-[11px] text-slate-500 truncate">${esc(displaySub)}</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Navigation Links -->
+              <nav class="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+                ${Object.entries(groupedNav).map(([group, items]) => `
+                  <div>
+                    <div class="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">${esc(group)}</div>
+                    <div class="space-y-0.5">
+                      ${items.map(item => `
+                        <button data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${state.activeTab === item.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}">
+                          <i data-lucide="${item.icon}" class="w-4 h-4 ${state.activeTab === item.id ? 'text-indigo-600' : 'text-slate-400'}"></i>
+                          <span class="truncate">${esc(item.label)}</span>
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+                `).join('')}
+              </nav>
+
+              <!-- Sign Out Button -->
+              <div class="p-3 border-t border-slate-100">
+                <button id="switch-role-btn" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-red-600 hover:bg-red-50 transition border border-slate-200 hover:border-red-100">
+                  <i data-lucide="log-out" class="w-4 h-4"></i>
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </aside>
+
+            <!-- Main Content Area -->
+            <div class="flex-1 flex flex-col min-w-0">
+              <header class="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3 min-w-0">
+                  <button id="open-sidebar-btn" class="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                  </button>
+                  <div class="min-w-0">
+                    <h1 class="text-lg font-bold text-slate-900 truncate">${esc(currentNav.label)}</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block truncate">${esc(state.settings.collegeName)}</p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <button id="topbar-term-btn" title="Change Academic Year & Semester" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                    <span>${esc(state.settings.academicYear)} &bull; ${esc(state.settings.currentSemester)}</span>
+                    <i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-70"></i>
+                  </button>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium ${state.dbConnected ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-amber-50 text-amber-700 border border-amber-100'}">
+                    <span class="w-2 h-2 rounded-full ${state.dbConnected ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                    <span class="hidden sm:inline">${state.dbConnected ? 'Live Database' : 'Offline'}</span>
+                  </span>
+                  <button id="topbar-logout-btn" title="Sign Out" class="p-2 rounded-xl text-slate-500 hover:text-red-600 hover:bg-red-50 transition">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </header>
+
+              <main id="view-content" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto fade-in">
+                ${renderActiveView()}
+              </main>
+            </div>
+          </div>
+        `;
+
+        if (window.lucide) lucide.createIcons();
+        bindShellEvents();
+        bindViewEvents();
+      } catch (err) {
+        console.error("Render error:", err);
+        appEl.innerHTML = `
+          <div class="min-h-screen flex items-center justify-center bg-slate-50 p-6">
+            <div class="max-w-md w-full bg-white rounded-2xl border border-rose-200 p-6 shadow-lg">
+              <h2 class="text-base font-bold text-rose-700">Application Error</h2>
+              <p class="text-xs text-slate-600 mt-1">${esc(err.message || 'An unexpected rendering error occurred.')}</p>
+              <button onclick="location.reload()" class="mt-4 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl">Reload App</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // 7. MODERN EMAIL & PASSWORD AUTHENTICATION GATEWAY (SIGN IN / SIGN UP)
+    // =========================================================================
+    function getPasswordStrength(pw) {
+      if (!pw) return { score: 0, label: '', color: 'bg-slate-200' };
+      let score = 0;
+      if (pw.length >= 6) score++;
+      if (pw.length >= 10) score++;
+      if (/[A-Z]/.test(pw) && /[0-9]/.test(pw)) score++;
+      if (/[^A-Za-z0-9]/.test(pw)) score++;
+      const levels = [
+        { score: 1, label: 'Weak', color: 'bg-rose-500' },
+        { score: 2, label: 'Fair', color: 'bg-amber-500' },
+        { score: 3, label: 'Good', color: 'bg-sky-500' },
+        { score: 4, label: 'Strong', color: 'bg-emerald-500' }
+      ];
+      return levels[Math.max(0, Math.min(score - 1, 3))];
+    }
+
+    function renderAuthGateway() {
+      const { mode, selectedRole, showPassword, showConfirmPassword, passwordValue, errorMsg, infoMsg, submitting } = state.authScreen;
+      const strength = getPasswordStrength(passwordValue);
+
+      return `
+        <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
+          <!-- Left Institutional Showcase Panel -->
+          <div class="lg:w-5/12 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden">
+            <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-indigo-500/20 blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-sky-500/10 blur-3xl pointer-events-none"></div>
+
+            <div class="relative z-10 flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-950/50 border border-indigo-400/30">
+                <i data-lucide="graduation-cap" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <span class="text-xl font-extrabold tracking-tight block">GMITSphere</span>
+                <span class="text-xs text-indigo-300 font-medium">Unified Campus ERP & Student Database</span>
+              </div>
+            </div>
+
+            <div class="relative z-10 my-10 lg:my-0 space-y-6">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-medium text-indigo-200">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
+                Role-Based Institutional Access
+              </div>
+              <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                Manage students, attendance, and academics in one place.
+              </h2>
+              <p class="text-sm text-slate-300 leading-relaxed max-w-md">
+                Built specifically for G Madegowda Institute of Technology (GMIT). Empowering HODs, Faculty, and Students with real-time records and seamless academic workflows.
+              </p>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                  <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center mb-2">
+                    <i data-lucide="shield" class="w-4 h-4"></i>
+                  </div>
+                  <div class="text-xs font-bold text-white">HOD Portal</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Full department oversight & analytics</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                  <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center mb-2">
+                    <i data-lucide="book-open-check" class="w-4 h-4"></i>
+                  </div>
+                  <div class="text-xs font-bold text-white">Faculty Desk</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Enroll students, mark attendance & IA</div>
+                </div>
+                <div class="bg-white/5 border border-white/10 rounded-xl p-3.5">
+                  <div class="w-8 h-8 rounded-lg bg-sky-500/20 text-sky-300 flex items-center justify-center mb-2">
+                    <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+                  </div>
+                  <div class="text-xs font-bold text-white">Student Hub</div>
+                  <div class="text-[11px] text-slate-400 mt-0.5">Track attendance, marks & materials</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
+              <span>${esc(state.settings.collegeName)}</span>
+              <span>v2.0 Live</span>
+            </div>
+          </div>
+
+          <!-- Right Authentication Form Panel -->
+          <div class="flex-1 flex items-center justify-center p-6 sm:p-12 overflow-y-auto">
+            <div class="w-full max-w-md space-y-6">
+              ${mode !== 'forgot' ? `
+                <div class="bg-slate-200/70 p-1 rounded-xl grid grid-cols-2 gap-1">
+                  <button type="button" data-auth-mode="signin" class="py-2.5 text-xs font-semibold rounded-lg transition ${mode === 'signin' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                    Sign In
+                  </button>
+                  <button type="button" data-auth-mode="signup" class="py-2.5 text-xs font-semibold rounded-lg transition ${mode === 'signup' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'}">
+                    Create Account
+                  </button>
+                </div>
+              ` : ''}
+
+              <div>
+                <h1 class="text-2xl font-bold text-slate-900">
+                  ${mode === 'signin' ? 'Welcome back to GMITSphere' : mode === 'signup' ? 'Create your GMITSphere account' : 'Reset your password'}
+                </h1>
+                <p class="text-xs text-slate-500 mt-1">
+                  ${mode === 'signin'
+                    ? 'Enter your institutional email and password to access your portal.'
+                    : mode === 'signup'
+                      ? 'Register with your email and select your institutional role.'
+                      : 'Enter your registered email address and we will send a password reset link.'}
+                </p>
+              </div>
+
+              ${errorMsg ? `
+                <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5 fade-in">
+                  <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                  <span>${esc(errorMsg)}</span>
+                </div>
+              ` : ''}
+
+              ${infoMsg ? `
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium flex items-start gap-2.5 fade-in">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                  <span>${esc(infoMsg)}</span>
+                </div>
+              ` : ''}
+
+              <!-- SIGN IN FORM -->
+              ${mode === 'signin' ? `
+                <form id="auth-signin-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email Address</label>
+                    <div class="relative">
+                      <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="email" name="email" required placeholder="name@gmit.ac.in" class="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                      <label class="block text-xs font-semibold text-slate-700">Password</label>
+                      <button type="button" data-auth-mode="forgot" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">Forgot password?</button>
+                    </div>
+                    <div class="relative">
+                      <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="${showPassword ? 'text' : 'password'}" name="password" required placeholder="Enter your password" class="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                      <button type="button" id="toggle-pw-btn" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                        <i data-lucide="${showPassword ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="submit" ${submitting ? 'disabled' : ''} class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl shadow-sm shadow-indigo-200 transition flex items-center justify-center gap-2">
+                    ${submitting ? `<span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> Signing In...` : `Sign In to GMITSphere <i data-lucide="arrow-right" class="w-4 h-4"></i>`}
+                  </button>
+                </form>
+              ` : ''}
+
+              <!-- SIGN UP FORM -->
+              ${mode === 'signup' ? `
+                <form id="auth-signup-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Select Your Role</label>
+                    <div class="grid grid-cols-3 gap-2">
+                      ${[
+                        { id: 'student', label: 'Student', icon: 'graduation-cap' },
+                        { id: 'teacher', label: 'Teacher', icon: 'book-user' },
+                        { id: 'hod', label: 'HOD', icon: 'shield-check' }
+                      ].map(r => `
+                        <button type="button" data-select-role="${r.id}" class="flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition ${selectedRole === r.id ? 'bg-indigo-50 border-indigo-600 text-indigo-700 shadow-xs' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
+                          <i data-lucide="${r.icon}" class="w-4 h-4 ${selectedRole === r.id ? 'text-indigo-600' : 'text-slate-400'}"></i>
+                          <span>${r.label}</span>
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Full Name *</label>
+                    <div class="relative">
+                      <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="text" name="name" required placeholder="e.g., Dr. Suresh Kumar / Ananya R" class="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                    </div>
+                  </div>
+
+                  ${selectedRole === 'student' ? `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">USN / Roll Number *</label>
+                        <input type="text" name="usn" required placeholder="e.g., 4GM26CS001" class="w-full px-3.5 py-2.5 text-sm uppercase bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500" />
+                      </div>
+                      <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Semester *</label>
+                        <select name="semester" class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500">
+                          ${[1,2,3,4,5,6,7,8].map(s => `<option value="${s} - Semester">${s} - Semester</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                  ` : `
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-700 mb-1.5">Department *</label>
+                      <input type="text" name="department" required value="CSE" placeholder="e.g., CSE / ECE / Civil" class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500" />
+                    </div>
+                  `}
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email Address *</label>
+                    <div class="relative">
+                      <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="email" name="email" required placeholder="name@gmit.ac.in" class="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password (min 6 characters) *</label>
+                    <div class="relative">
+                      <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="${showPassword ? 'text' : 'password'}" id="signup-pw-input" name="password" required minlength="6" value="${esc(passwordValue)}" placeholder="Create a strong password" class="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                      <button type="button" id="toggle-pw-btn" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                        <i data-lucide="${showPassword ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                    ${passwordValue ? `
+                      <div class="mt-2 flex items-center gap-2">
+                        <div class="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden flex gap-1">
+                          <div class="h-full transition-all ${strength.color}" style="width: ${strength.score * 25}%"></div>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500">${strength.label}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Confirm Password *</label>
+                    <div class="relative">
+                      <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="${showConfirmPassword ? 'text' : 'password'}" name="confirmPassword" required minlength="6" placeholder="Re-enter your password" class="w-full pl-10 pr-11 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                      <button type="button" id="toggle-cpw-btn" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                        <i data-lucide="${showConfirmPassword ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="submit" ${submitting ? 'disabled' : ''} class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl shadow-sm shadow-indigo-200 transition flex items-center justify-center gap-2">
+                    ${submitting ? `<span class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> Creating Account...` : `Create ${selectedRole.toUpperCase()} Account <i data-lucide="user-plus" class="w-4 h-4"></i>`}
+                  </button>
+                </form>
+              ` : ''}
+
+              <!-- FORGOT PASSWORD FORM -->
+              ${mode === 'forgot' ? `
+                <form id="auth-forgot-form" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Registered Email Address</label>
+                    <div class="relative">
+                      <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                      <input type="email" name="email" required placeholder="name@gmit.ac.in" class="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+                    </div>
+                  </div>
+                  <button type="submit" ${submitting ? 'disabled' : ''} class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition">
+                    ${submitting ? 'Sending Link...' : 'Send Password Reset Link'}
+                  </button>
+                  <button type="button" data-auth-mode="signin" class="w-full py-2 text-xs font-semibold text-slate-600 hover:text-slate-900">
+                    &larr; Back to Sign In
+                  </button>
+                </form>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function mapAuthError(code) {
+      const map = {
+        'auth/invalid-email': 'Please enter a valid email address.',
+        'auth/user-disabled': 'This account has been disabled by the administrator.',
+        'auth/user-not-found': 'No account found with this email. Please create an account first.',
+        'auth/wrong-password': 'Incorrect password. Please try again or reset your password.',
+        'auth/invalid-credential': 'Invalid email or password. Please check your credentials.',
+        'auth/email-already-in-use': 'An account with this email already exists. Please sign in.',
+        'auth/weak-password': 'Password should be at least 6 characters long.',
+        'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.'
+      };
+      return map[code] || 'Authentication failed. Please check your details and try again.';
+    }
+
+    function bindAuthGatewayEvents() {
+      document.querySelectorAll('[data-auth-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.authScreen.mode = btn.getAttribute('data-auth-mode');
+          state.authScreen.errorMsg = '';
+          state.authScreen.infoMsg = '';
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-select-role]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.authScreen.selectedRole = btn.getAttribute('data-select-role');
+          render();
+        });
+      });
+
+      document.getElementById('toggle-pw-btn')?.addEventListener('click', () => {
+        state.authScreen.showPassword = !state.authScreen.showPassword;
+        render();
+      });
+
+      document.getElementById('toggle-cpw-btn')?.addEventListener('click', () => {
+        state.authScreen.showConfirmPassword = !state.authScreen.showConfirmPassword;
+        render();
+      });
+
+      document.getElementById('signup-pw-input')?.addEventListener('input', (e) => {
+        state.authScreen.passwordValue = e.target.value;
+      });
+
+      // Sign In Handler
+      document.getElementById('auth-signin-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!auth || !db) {
+          state.authScreen.errorMsg = 'Authentication service is not configured.';
+          render();
+          return;
+        }
+        const fd = new FormData(e.target);
+        const email = fd.get('email').trim().toLowerCase();
+        const password = fd.get('password');
+
+        state.authScreen.submitting = true;
+        state.authScreen.errorMsg = '';
+        state.isSigningUpOrIn = true;
+        render();
+
+        try {
+          let authenticatedUser = null;
+          let nativeSignedIn = false;
+          try {
+            const cred = await signInWithEmailAndPassword(auth, email, password);
+            authenticatedUser = cred.user;
+            nativeSignedIn = true;
+          } catch (nativeErr) {
+            if (
+              nativeErr.code === 'auth/operation-not-allowed' ||
+              nativeErr.code === 'auth/invalid-credential' ||
+              nativeErr.code === 'auth/user-not-found'
+            ) {
+              authenticatedUser = await ensureBaseFirebaseSession();
+            } else {
+              throw nativeErr;
+            }
+          }
+
+          let matchedAccount = null;
+          const directSnap = await getDoc(getDocRef('accounts', emailToDocId(email)));
+          if (directSnap.exists()) {
+            matchedAccount = { id: directSnap.id, ...directSnap.data() };
+          }
+
+          if (!matchedAccount) {
+            const accountsSnap = await getDocs(getColRef('accounts'));
+            matchedAccount = accountsSnap.docs
+              .map(d => ({ id: d.id, ...d.data() }))
+              .find(acc => (acc.email || '').trim().toLowerCase() === email);
+          }
+
+          if (!matchedAccount) {
+            const [teachersSnap, studentsSnap] = await Promise.all([
+              getDocs(getColRef('teachers')),
+              getDocs(getColRef('students'))
+            ]);
+            const matchedTeacher = teachersSnap.docs
+              .map(d => ({ id: d.id, ...d.data() }))
+              .find(t => (t.email || '').trim().toLowerCase() === email);
+
+            if (matchedTeacher) {
+              const inferredRole = (matchedTeacher.designation || '').toLowerCase().includes('hod') ? 'hod' : 'teacher';
+              matchedAccount = {
+                uid: authenticatedUser.uid,
+                name: matchedTeacher.name || email.split('@')[0],
+                email,
+                role: inferredRole,
+                department: matchedTeacher.department || 'CSE'
+              };
+            } else {
+              const matchedStudent = studentsSnap.docs
+                .map(d => ({ id: d.id, ...d.data() }))
+                .find(s => (s.email || '').trim().toLowerCase() === email);
+              if (matchedStudent) {
+                matchedAccount = {
+                  uid: authenticatedUser.uid,
+                  name: matchedStudent.fullName || email.split('@')[0],
+                  email,
+                  role: 'student',
+                  usn: matchedStudent.usn || '',
+                  semester: matchedStudent.semester || state.settings.currentSemester,
+                  branch: matchedStudent.course || state.settings.departmentName,
+                  section: matchedStudent.section || 'A'
+                };
+              }
+            }
+          }
+
+          if (!matchedAccount) {
+            const profSnap = await getDoc(getUserProfileRef(authenticatedUser.uid));
+            if (profSnap.exists() && (profSnap.data().email || '').trim().toLowerCase() === email) {
+              matchedAccount = profSnap.data();
+            }
+          }
+
+          if (matchedAccount) {
+            if (matchedAccount.password && matchedAccount.password !== password) {
+              throw { code: 'auth/wrong-password' };
+            }
+            state.userProfile = matchedAccount;
+            state.role = matchedAccount.role || 'student';
+            await setDoc(getDocRef('accounts', emailToDocId(email)), { ...matchedAccount, uid: authenticatedUser.uid }, { merge: true });
+            await setDoc(getUserProfileRef(authenticatedUser.uid), matchedAccount, { merge: true });
+          } else if (nativeSignedIn) {
+            matchedAccount = {
+              uid: authenticatedUser.uid,
+              name: email.split('@')[0],
+              email,
+              role: 'student'
+            };
+            state.userProfile = matchedAccount;
+            state.role = 'student';
+            await setDoc(getDocRef('accounts', emailToDocId(email)), matchedAccount, { merge: true });
+            await setDoc(getUserProfileRef(authenticatedUser.uid), matchedAccount, { merge: true });
+          } else {
+            throw { code: 'auth/user-not-found' };
+          }
+
+          state.user = authenticatedUser;
+          state.activeTab = 'dashboard';
+          attachFirestoreListeners();
+          showToast(`Welcome back, ${state.userProfile?.name || 'User'}!`);
+        } catch (err) {
+          state.authScreen.errorMsg = mapAuthError(err.code);
+        } finally {
+          state.isSigningUpOrIn = false;
+          state.authScreen.submitting = false;
+          render();
+        }
+      });
+
+      // Sign Up Handler
+      document.getElementById('auth-signup-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!auth || !db) {
+          state.authScreen.errorMsg = 'Authentication service is not configured.';
+          render();
+          return;
+        }
+        const fd = new FormData(e.target);
+        const name = fd.get('name').trim();
+        const email = fd.get('email').trim().toLowerCase();
+        const password = fd.get('password');
+        const confirmPassword = fd.get('confirmPassword');
+        const role = state.authScreen.selectedRole;
+
+        if (password !== confirmPassword) {
+          state.authScreen.errorMsg = 'Passwords do not match.';
+          render();
+          return;
+        }
+
+        state.authScreen.submitting = true;
+        state.authScreen.errorMsg = '';
+        state.isSigningUpOrIn = true;
+        render();
+
+        try {
+          let activeUser = null;
+          try {
+            const cred = await createUserWithEmailAndPassword(auth, email, password);
+            activeUser = cred.user;
+          } catch (nativeErr) {
+            if (nativeErr.code === 'auth/operation-not-allowed' || nativeErr.code === 'auth/admin-restricted-operation') {
+              activeUser = await ensureBaseFirebaseSession();
+            } else if (nativeErr.code === 'auth/email-already-in-use') {
+              try {
+                const signInCred = await signInWithEmailAndPassword(auth, email, password);
+                activeUser = signInCred.user;
+              } catch (_) {
+                throw { code: 'auth/email-already-in-use' };
+              }
+            } else {
+              throw nativeErr;
+            }
+          }
+
+          const uid = activeUser.uid;
+          const accountDocId = emailToDocId(email);
+
+          const existingSnap = await getDoc(getDocRef('accounts', accountDocId));
+          if (existingSnap.exists()) {
+            throw { code: 'auth/email-already-in-use' };
+          }
+
+          const profileData = {
+            uid,
+            name,
+            email,
+            password,
+            role,
+            createdAt: new Date().toISOString()
+          };
+
+          if (role === 'student') {
+            profileData.usn = (fd.get('usn') || '').trim().toUpperCase();
+            profileData.semester = fd.get('semester') || state.settings.currentSemester;
+            profileData.branch = state.settings.departmentName;
+            profileData.section = 'A';
+          } else {
+            profileData.department = (fd.get('department') || 'CSE').trim();
+          }
+
+          await setDoc(getDocRef('accounts', accountDocId), profileData);
+          await setDoc(getUserProfileRef(uid), profileData);
+
+          if (role === 'student') {
+            await setDoc(getDocRef('students', accountDocId), {
+              uid,
+              fullName: name,
+              usn: profileData.usn,
+              email,
+              mobile: '',
+              course: profileData.branch,
+              semester: profileData.semester,
+              section: 'A',
+              dob: '',
+              gender: '',
+              guardianName: '',
+              guardianPhone: '',
+              createdAt: new Date().toISOString()
+            });
+          } else {
+            await setDoc(getDocRef('teachers', accountDocId), {
+              uid,
+              name,
+              email,
+              mobile: '',
+              department: profileData.department,
+              designation: role === 'hod' ? 'Head of Department (HOD)' : 'Assistant Professor',
+              subjects: '',
+              createdAt: new Date().toISOString()
+            });
+          }
+
+          state.user = activeUser;
+          state.userProfile = profileData;
+          state.role = role;
+          state.activeTab = 'dashboard';
+          attachFirestoreListeners();
+          showToast(`Account created! Welcome, ${name}.`);
+        } catch (err) {
+          state.authScreen.errorMsg = mapAuthError(err.code);
+        } finally {
+          state.isSigningUpOrIn = false;
+          state.authScreen.submitting = false;
+          render();
+        }
+      });
+
+      // Forgot Password Handler
+      document.getElementById('auth-forgot-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!auth) return;
+        const fd = new FormData(e.target);
+        const email = fd.get('email').trim();
+        state.authScreen.submitting = true;
+        state.authScreen.errorMsg = '';
+        state.authScreen.infoMsg = '';
+        render();
+
+        try {
+          await sendPasswordResetEmail(auth, email);
+          state.authScreen.infoMsg = 'Password reset link sent! Please check your email inbox.';
+        } catch (err) {
+          if (err.code === 'auth/operation-not-allowed') {
+            state.authScreen.infoMsg = 'Please contact your HOD or Department Admin to reset your institutional password.';
+          } else {
+            state.authScreen.errorMsg = mapAuthError(err.code);
+          }
+        } finally {
+          state.authScreen.submitting = false;
+          render();
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. ACTIVE VIEW ROUTER
+    // =========================================================================
+    function renderActiveView() {
+      switch (state.activeTab) {
+        case 'dashboard':
+          if (state.role === 'hod') return renderHodDashboard();
+          if (state.role === 'teacher') return renderTeacherDashboard();
+          return renderStudentDashboard();
+        case 'my-classes':
+          return renderMyClassesView();
+        case 'students':
+          return renderStudentDatabaseView();
+        case 'teachers':
+          return renderTeacherManagementView();
+        case 'curriculum':
+          return renderCurriculumView();
+        case 'lesson-plans':
+          return renderLessonPlansView();
+        case 'co-attainment':
+          return renderCoAttainmentView();
+        case 'attendance':
+          return renderAttendanceView();
+        case 'marks':
+          return renderMarksView();
+        case 'assignments':
+          return renderAssignmentsView();
+        case 'materials':
+          return renderMaterialsView();
+        case 'calendar':
+          return renderCalendarView();
+        case 'quizzes':
+          return renderQuizzesView();
+        case 'surveys':
+          return renderSurveysView();
+        case 'announcements':
+          return renderAnnouncementsView();
+        case 'profile':
+          return renderStudentProfileView();
+        case 'settings':
+          return renderSettingsView();
+        default:
+          return renderStudentDashboard();
+      }
+    }
+
+    // =========================================================================
+    // 9. DASHBOARD VIEWS (HOD, TEACHER, STUDENT)
+    // =========================================================================
+    function renderHodDashboard() {
+      const totalStudents = state.students.length;
+      const totalTeachers = state.teachers.length;
+      const totalCourses = state.courses.length;
+      const totalClasses = state.classAssignments.length;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+            <div>
+              <span class="px-2.5 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-[11px] font-semibold">HOD Administration Control Center</span>
+              <h2 class="text-xl sm:text-2xl font-bold mt-2">${esc(state.settings.departmentName)}</h2>
+              <p class="text-xs text-slate-300 mt-1">Full departmental oversight across students, faculty allocations, attendance, and curriculum.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="hod-quick-add-student" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                <i data-lucide="user-plus" class="w-4 h-4"></i> Add Student
+              </button>
+              <button id="hod-quick-add-teacher" class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-4 h-4"></i> Add Faculty
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            ${[
+              { label: 'Enrolled Students', val: totalStudents, icon: 'users', color: 'text-indigo-600 bg-indigo-50' },
+              { label: 'Faculty Members', val: totalTeachers, icon: 'book-user', color: 'text-emerald-600 bg-emerald-50' },
+              { label: 'Class Allocations', val: totalClasses, icon: 'layers', color: 'text-amber-600 bg-amber-50' },
+              { label: 'Curriculum Subjects', val: totalCourses, icon: 'book-open', color: 'text-sky-600 bg-sky-50' }
+            ].map(s => `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center gap-4">
+                <div class="w-11 h-11 rounded-xl ${s.color} flex items-center justify-center shrink-0">
+                  <i data-lucide="${s.icon}" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <div class="text-2xl font-extrabold text-slate-900">${s.val}</div>
+                  <div class="text-xs text-slate-500 font-medium">${s.label}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Semester Breakdown -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <h3 class="text-sm font-bold text-slate-900 mb-4">Semester-Wise Student Distribution</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+              ${[1,2,3,4,5,6,7,8].map(n => {
+                const sem = `${n} - Semester`;
+                const count = state.students.filter(s => s.semester === sem).length;
+                return `
+                  <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-center">
+                    <div class="text-lg font-extrabold text-indigo-600">${count}</div>
+                    <div class="text-[11px] font-semibold text-slate-600 mt-0.5">Sem ${n}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeacherDashboard() {
+      const myEmail = (state.userProfile?.email || state.user?.email || '').toLowerCase();
+      const myClasses = state.classAssignments.filter(c => (c.teacherEmail || '').toLowerCase() === myEmail);
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-[11px] font-semibold">Faculty Workspace</span>
+              <h2 class="text-xl sm:text-2xl font-bold mt-2">Welcome, ${esc(state.userProfile?.name || 'Faculty')}</h2>
+              <p class="text-xs text-emerald-100/80 mt-1">Manage your classes across semesters, enroll class students, and mark subject attendance.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="teacher-add-class-btn" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                <i data-lucide="layers" class="w-4 h-4"></i> Add Subject / Class
+              </button>
+              <button id="teacher-quick-add-student" class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                <i data-lucide="user-plus" class="w-4 h-4"></i> Add Student to Class
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">My Handled Classes & Subjects (${myClasses.length})</h3>
+                <p class="text-xs text-slate-500">Each class shares the student roster added by its Class Teacher</p>
+              </div>
+            </div>
+
+            ${myClasses.length === 0 ? `
+              <div class="text-center py-10 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                <p class="text-xs text-slate-500 mb-3">You haven't added any classes or subjects yet.</p>
+                <button id="dash-empty-add-class" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl">
+                  + Add Your First Class & Subject
+                </button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${myClasses.map(cls => {
+                  const classRosterCount = state.students.filter(s => s.semester === cls.semester && (s.section || 'A') === (cls.section || 'A')).length;
+                  return `
+                    <div class="rounded-2xl border border-slate-200 p-5 bg-slate-50/50 flex flex-col justify-between gap-4">
+                      <div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${esc(cls.courseCode)}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${cls.isClassTeacher ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}">
+                            ${cls.isClassTeacher ? 'Class Teacher' : 'Subject Teacher'}
+                          </span>
+                        </div>
+                        <h4 class="text-sm font-bold text-slate-900 mt-2">${esc(cls.courseName)}</h4>
+                        <p class="text-xs text-slate-600 mt-1">${esc(cls.semester)} &bull; Section ${esc(cls.section || 'A')}</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Class Roster: <strong>${classRosterCount}</strong> students</p>
+                      </div>
+                      <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-200/70">
+                        <button data-open-class-att="${cls.id}" class="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition">
+                          Mark Attendance
+                        </button>
+                        <button data-open-class-roster="${esc(cls.semester)}|${esc(cls.section || 'A')}" class="py-2 px-3 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl transition">
+                          Roster
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentDashboard() {
+      const stu = state.currentStudent || {};
+      const myAttSessions = state.attendance.filter(a => a.records && stu.id && a.records[stu.id]);
+      const presentCount = myAttSessions.filter(a => a.records[stu.id] === 'P').length;
+      const attPct = myAttSessions.length > 0 ? Math.round((presentCount / myAttSessions.length) * 100) : 0;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-gradient-to-r from-indigo-600 to-violet-700 rounded-2xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="px-2.5 py-1 rounded-full bg-white/15 text-xs font-semibold">${esc(stu.usn || 'Student Portal')}</span>
+              <h2 class="text-xl sm:text-2xl font-bold mt-2">Welcome, ${esc(stu.fullName || 'Student')}</h2>
+              <p class="text-xs text-indigo-100 mt-1">${esc(stu.course || state.settings.departmentName)} &bull; ${esc(stu.semester || state.settings.currentSemester)} (Sec ${esc(stu.section || 'A')})</p>
+            </div>
+            <div class="bg-white/15 backdrop-blur-xs rounded-2xl px-5 py-3 text-center">
+              <div class="text-2xl font-extrabold">${attPct}%</div>
+              <div class="text-[11px] text-indigo-100">Overall Attendance</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            ${[
+              { label: 'My Attendance', icon: 'check-circle', nav: 'attendance', color: 'bg-emerald-50 text-emerald-600' },
+              { label: 'Assignments', icon: 'file-text', nav: 'assignments', color: 'bg-amber-50 text-amber-600' },
+              { label: 'Shared Materials', icon: 'folder-open', nav: 'materials', color: 'bg-sky-50 text-sky-600' },
+              { label: 'Student Marks', icon: 'bar-chart-2', nav: 'marks', color: 'bg-indigo-50 text-indigo-600' },
+              { label: 'My Calendar', icon: 'calendar', nav: 'calendar', color: 'bg-purple-50 text-purple-600' },
+              { label: 'Quiz', icon: 'help-circle', nav: 'quizzes', color: 'bg-rose-50 text-rose-600' },
+              { label: 'Announcements', icon: 'bell', nav: 'announcements', color: 'bg-teal-50 text-teal-600' },
+              { label: 'My Profile', icon: 'user', nav: 'profile', color: 'bg-slate-100 text-slate-700' }
+            ].map(tile => `
+              <button data-nav="${tile.nav}" class="nav-btn bg-white hover:border-indigo-300 rounded-2xl border border-slate-200 p-5 flex flex-col items-center justify-center gap-3 transition shadow-2xs">
+                <div class="w-12 h-12 rounded-2xl ${tile.color} flex items-center justify-center">
+                  <i data-lucide="${tile.icon}" class="w-6 h-6"></i>
+                </div>
+                <span class="text-xs font-bold text-slate-800">${tile.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. MULTI-CLASS & SUBJECT MANAGEMENT (FOR TEACHERS & HOD)
+    // =========================================================================
+    function renderMyClassesView() {
+      const myEmail = (state.userProfile?.email || state.user?.email || '').toLowerCase();
+      const allocations = state.role === 'hod'
+        ? state.classAssignments
+        : state.classAssignments.filter(c => (c.teacherEmail || '').toLowerCase() === myEmail);
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Handled Classes & Subjects Across Semesters</h3>
+              <p class="text-xs text-slate-500">Add each subject, semester, and section you handle. Class Teachers manage the shared student roster for their section.</p>
+            </div>
+            <button id="open-class-alloc-modal" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5 self-start">
+              <i data-lucide="plus" class="w-4 h-4"></i> Add Subject / Class
+            </button>
+          </div>
+
+          ${allocations.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center">
+              <p class="text-xs text-slate-500">No subjects or classes configured yet. Click "+ Add Subject / Class" to assign your classes.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${allocations.map(cls => {
+                const count = state.students.filter(s => s.semester === cls.semester && (s.section || 'A') === (cls.section || 'A')).length;
+                return `
+                  <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
+                    <div>
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${esc(cls.courseCode)}</span>
+                        <div class="flex items-center gap-1.5">
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${cls.isClassTeacher ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'}">
+                            ${cls.isClassTeacher ? 'Class Teacher' : 'Subject Faculty'}
+                          </span>
+                          <button data-del-alloc="${cls.id}" class="p-1 text-slate-400 hover:text-rose-600">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                          </button>
+                        </div>
+                      </div>
+                      <h4 class="text-sm font-bold text-slate-900 mt-2">${esc(cls.courseName)}</h4>
+                      <div class="text-xs text-slate-600 mt-1">${esc(cls.branch || 'CSE')} &bull; ${esc(cls.semester)} &bull; Section ${esc(cls.section || 'A')}</div>
+                      <div class="text-[11px] text-slate-400 mt-1">Faculty: ${esc(cls.teacherName)} &bull; Students: ${count}</div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100">
+                      <button data-open-class-att="${cls.id}" class="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition">
+                        Mark Attendance
+                      </button>
+                      ${cls.isClassTeacher || state.role === 'hod' ? `
+                        <button data-add-stu-for-class="${esc(cls.semester)}|${esc(cls.section || 'A')}|${esc(cls.branch || 'CSE')}" class="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-xl transition">
+                          + Student
+                        </button>
+                      ` : ''}
+                      <button data-open-class-roster="${esc(cls.semester)}|${esc(cls.section || 'A')}" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition">
+                        Roster (${count})
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openClassAllocationModal() {
+      openModal('Add Handled Class & Subject', `
+        <form id="class-alloc-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+              <input type="text" name="courseCode" required placeholder="e.g., BCS301" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Name *</label>
+              <input type="text" name="courseName" required placeholder="e.g., Data Structures & Applications" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Branch / Stream *</label>
+              <input type="text" name="branch" required value="CSE" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Semester *</label>
+              <select name="semester" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                ${[1,2,3,4,5,6,7,8].map(n => `<option value="${n} - Semester">${n} - Semester</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Section *</label>
+              <select name="section" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                ${['A','B','C','D'].map(sec => `<option value="${sec}">Section ${sec}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Role for this Class *</label>
+              <select name="isClassTeacher" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                <option value="true">Class Teacher (Can add/manage students)</option>
+                <option value="false">Subject Teacher (Mark attendance & marks)</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Save Class Allocation</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('class-alloc-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('classAssignments', {
+          courseCode: fd.get('courseCode').trim().toUpperCase(),
+          courseName: fd.get('courseName').trim(),
+          branch: fd.get('branch').trim(),
+          semester: fd.get('semester'),
+          section: fd.get('section'),
+          isClassTeacher: fd.get('isClassTeacher') === 'true',
+          teacherName: state.userProfile?.name || 'Faculty',
+          teacherEmail: (state.userProfile?.email || state.user?.email || '').toLowerCase()
+        });
+        showToast('Class & subject added to your list.');
+        closeModal();
+      });
+    }
+
+    // =========================================================================
+    // 11. STUDENT DATABASE MODULE (SHARED ROSTER BY CLASS/SEMESTER/SECTION)
+    // =========================================================================
+    function renderStudentDatabaseView() {
+      const canEdit = state.role === 'teacher' || state.role === 'hod';
+      const query = state.studentSearch.trim().toLowerCase();
+      const filtered = state.students.filter(s => {
+        const matchesSem = state.studentSemFilter === 'ALL' || s.semester === state.studentSemFilter;
+        const matchesSec = state.studentSecFilter === 'ALL' || (s.section || 'A') === state.studentSecFilter;
+        const matchesQuery = !query ||
+          (s.fullName || '').toLowerCase().includes(query) ||
+          (s.usn || '').toLowerCase().includes(query) ||
+          (s.email || '').toLowerCase().includes(query);
+        return matchesSem && matchesSec && matchesQuery;
+      });
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-3 flex-1">
+              <div class="relative flex-1 min-w-[200px]">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input type="text" id="student-search-input" value="${esc(state.studentSearch)}" placeholder="Search by Name, USN, or Email..." class="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500" />
+              </div>
+              <select id="student-sem-filter" class="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                <option value="ALL">All Semesters</option>
+                ${[1,2,3,4,5,6,7,8].map(n => {
+                  const val = `${n} - Semester`;
+                  return `<option value="${val}" ${state.studentSemFilter === val ? 'selected' : ''}>${val}</option>`;
+                }).join('')}
+              </select>
+              <select id="student-sec-filter" class="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                <option value="ALL">All Sections</option>
+                ${['A','B','C','D'].map(sec => `<option value="${sec}" ${state.studentSecFilter === sec ? 'selected' : ''}>Section ${sec}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <button id="export-students-csv-btn" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                <i data-lucide="download" class="w-4 h-4"></i> Export CSV
+              </button>
+              ${canEdit ? `
+                <button id="add-student-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition inline-flex items-center gap-1.5">
+                  <i data-lucide="user-plus" class="w-4 h-4"></i> Add Student
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+            ${filtered.length === 0 ? `
+              <div class="p-12 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                  <i data-lucide="users" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-sm font-bold text-slate-900">No Student Records Found</h3>
+                <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">The database currently has no students matching your filter. Class Teachers and HODs can add students to populate the class roster.</p>
+                ${canEdit ? `
+                  <button id="empty-add-student-btn" class="mt-4 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl">
+                    + Enroll First Student
+                  </button>
+                ` : ''}
+              </div>
+            ` : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th class="py-3.5 px-4">USN</th>
+                      <th class="py-3.5 px-4">Student Name</th>
+                      <th class="py-3.5 px-4">Semester & Sec</th>
+                      <th class="py-3.5 px-4">Branch</th>
+                      <th class="py-3.5 px-4">Contact</th>
+                      ${canEdit ? `<th class="py-3.5 px-4 text-right">Actions</th>` : ''}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 text-xs">
+                    ${filtered.map(s => `
+                      <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-3.5 px-4 font-bold text-indigo-600">${esc(s.usn)}</td>
+                        <td class="py-3.5 px-4 font-semibold text-slate-900">${esc(s.fullName)}</td>
+                        <td class="py-3.5 px-4 text-slate-600">${esc(s.semester)} &bull; Sec ${esc(s.section || 'A')}</td>
+                        <td class="py-3.5 px-4 text-slate-600">${esc(s.course || 'CSE')}</td>
+                        <td class="py-3.5 px-4 text-slate-500">
+                          <div>${esc(s.email || '—')}</div>
+                          <div class="text-[11px]">${esc(s.mobile || '')}</div>
+                        </td>
+                        ${canEdit ? `
+                          <td class="py-3.5 px-4 text-right space-x-1">
+                            <button data-edit-student="${s.id}" class="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50" title="Edit">
+                              <i data-lucide="edit-2" class="w-4 h-4"></i>
+                            </button>
+                            <button data-del-student="${s.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50" title="Delete">
+                              <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                          </td>
+                        ` : ''}
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function openStudentModal(existing = null, defaults = {}) {
+      const isEdit = Boolean(existing);
+      const defaultSem = existing?.semester || defaults.semester || (state.studentSemFilter !== 'ALL' ? state.studentSemFilter : state.settings.currentSemester);
+      const defaultSec = existing?.section || defaults.section || (state.studentSecFilter !== 'ALL' ? state.studentSecFilter : 'A');
+      const defaultBranch = existing?.course || defaults.branch || 'CSE';
+
+      openModal(isEdit ? 'Edit Student Record' : 'Enroll New Student to Class', `
+        <form id="student-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+              <input type="text" name="fullName" required value="${esc(existing?.fullName || '')}" placeholder="e.g., Rahul Sharma" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">USN / Roll Number *</label>
+              <input type="text" name="usn" required value="${esc(existing?.usn || '')}" placeholder="e.g., 4GM26CS001" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+              <input type="email" name="email" value="${esc(existing?.email || '')}" placeholder="student@gmit.ac.in" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number</label>
+              <input type="tel" name="mobile" value="${esc(existing?.mobile || '')}" placeholder="9876543210" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Branch / Program *</label>
+              <input type="text" name="course" required value="${esc(defaultBranch)}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Semester *</label>
+              <select name="semester" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                ${[1,2,3,4,5,6,7,8].map(n => {
+                  const val = `${n} - Semester`;
+                  return `<option value="${val}" ${defaultSem === val ? 'selected' : ''}>${val}</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Section *</label>
+              <select name="section" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                ${['A','B','C','D'].map(sec => `<option value="${sec}" ${defaultSec === sec ? 'selected' : ''}>Section ${sec}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Guardian Name</label>
+              <input type="text" name="guardianName" value="${esc(existing?.guardianName || '')}" placeholder="Parent / Guardian Name" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">${isEdit ? 'Update Student' : 'Save Student'}</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('student-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const payload = {
+          fullName: fd.get('fullName').trim(),
+          usn: fd.get('usn').trim().toUpperCase(),
+          email: fd.get('email').trim().toLowerCase(),
+          mobile: fd.get('mobile').trim(),
+          course: fd.get('course').trim(),
+          semester: fd.get('semester'),
+          section: fd.get('section'),
+          guardianName: fd.get('guardianName').trim(),
+          addedBy: state.userProfile?.name || 'Faculty'
+        };
+
+        if (isEdit) {
+          await safeUpdateDoc('students', existing.id, payload);
+          showToast('Student record updated.');
+        } else {
+          await safeAddDoc('students', payload);
+          showToast('Student added to class database.');
+        }
+        closeModal();
+      });
+    }
+
+    // =========================================================================
+    // 12. FACULTY MANAGEMENT, CURRICULUM, LESSON PLANS & CO ATTAINMENT
+    // =========================================================================
+    function renderTeacherManagementView() {
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Department Faculty Directory</h3>
+              <p class="text-xs text-slate-500">Registered teaching staff and HOD administration</p>
+            </div>
+            <button id="add-teacher-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+              + Add Faculty
+            </button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${state.teachers.length === 0 ? `
+              <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+                No faculty members registered yet.
+              </div>
+            ` : state.teachers.map(t => `
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-start justify-between">
+                <div>
+                  <h4 class="text-sm font-bold text-slate-900">${esc(t.name)}</h4>
+                  <p class="text-xs text-indigo-600 font-semibold mt-0.5">${esc(t.designation || 'Faculty')}</p>
+                  <p class="text-xs text-slate-500 mt-1">${esc(t.email)} &bull; ${esc(t.department || 'CSE')}</p>
+                </div>
+                <button data-del-teacher="${t.id}" class="text-slate-400 hover:text-rose-600 p-1">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openTeacherModal() {
+      openModal('Add Faculty Member', `
+        <form id="teacher-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+            <input type="text" name="name" required placeholder="e.g., Prof. Kavitha M" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email *</label>
+            <input type="email" name="email" required placeholder="faculty@gmit.ac.in" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Department</label>
+              <input type="text" name="department" value="CSE" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Designation</label>
+              <input type="text" name="designation" value="Assistant Professor" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Save Faculty</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('teacher-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('teachers', {
+          name: fd.get('name').trim(),
+          email: fd.get('email').trim().toLowerCase(),
+          department: fd.get('department').trim(),
+          designation: fd.get('designation').trim()
+        });
+        showToast('Faculty member added.');
+        closeModal();
+      });
+    }
+
+    function renderCurriculumView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Curriculum Structure & Scheme</h3>
+              <p class="text-xs text-slate-500">Course codes, L-T-P credits, and CIA / TEE weightage</p>
+            </div>
+            ${canManage ? `
+              <button id="add-course-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+                + Add Subject
+              </button>
+            ` : ''}
+          </div>
+          ${state.courses.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">No subjects added to the curriculum yet.</div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.courses.map(c => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div class="flex items-center justify-between">
+                    <span class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${esc(c.code)}</span>
+                    ${canManage ? `<button data-del-course="${c.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                  </div>
+                  <h4 class="text-sm font-bold text-slate-900 mt-2">${esc(c.name)}</h4>
+                  <div class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-[11px] text-slate-600">
+                    <div>L-T-P: <strong>${esc(c.ltp || '3-0-0')}</strong></div>
+                    <div>Credits: <strong>${esc(c.credits || '3')}</strong></div>
+                    <div>CIA / TEE: <strong>${esc(c.cia || '50')} / ${esc(c.tee || '50')}</strong></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openCourseModal() {
+      openModal('Add Curriculum Subject', `
+        <form id="course-form" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+              <input type="text" name="code" required placeholder="e.g., BCS301" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Credits *</label>
+              <input type="number" name="credits" required value="3" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Title *</label>
+            <input type="text" name="name" required placeholder="e.g., Data Structures & Applications" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">L-T-P</label>
+              <input type="text" name="ltp" value="3-0-0" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">CIA Marks</label>
+              <input type="number" name="cia" value="50" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">TEE Marks</label>
+              <input type="number" name="tee" value="50" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Save Subject</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('course-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('courses', {
+          code: fd.get('code').trim().toUpperCase(),
+          name: fd.get('name').trim(),
+          credits: fd.get('credits'),
+          ltp: fd.get('ltp').trim(),
+          cia: fd.get('cia'),
+          tee: fd.get('tee')
+        });
+        showToast('Subject added to curriculum.');
+        closeModal();
+      });
+    }
+
+    function renderLessonPlansView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      const plans = state.lessonPlanCourse
+        ? state.lessonPlans.filter(lp => lp.courseCode === state.lessonPlanCourse)
+        : state.lessonPlans;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <select id="lp-course-select" class="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                <option value="">All Subjects</option>
+                ${state.courses.map(c => `<option value="${esc(c.code)}" ${state.lessonPlanCourse === c.code ? 'selected' : ''}>${esc(c.code)} - ${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            ${canManage ? `
+              <button id="add-lp-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+                + Add Module Plan
+              </button>
+            ` : ''}
+          </div>
+
+          ${plans.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">No theory lesson plans published yet.</div>
+          ` : `
+            <div class="space-y-3">
+              ${plans.map(lp => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div class="flex items-center justify-between">
+                    <span class="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold">${esc(lp.courseCode)} &bull; ${esc(lp.moduleTitle)}</span>
+                    <span class="text-xs font-semibold text-slate-500">${esc(lp.hours || '8')} Hrs</span>
+                  </div>
+                  <p class="text-xs text-slate-600 mt-2 whitespace-pre-line">${esc(lp.topics)}</p>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openLessonPlanModal() {
+      openModal('Add Theory Lesson Plan Module', `
+        <form id="lp-form" class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+              <input type="text" name="courseCode" required placeholder="e.g., BCS301" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Contact Hours</label>
+              <input type="number" name="hours" value="8" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Module Title *</label>
+            <input type="text" name="moduleTitle" required placeholder="e.g., Module 1 - Stacks & Queues" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Syllabus Topics *</label>
+            <textarea name="topics" rows="4" required placeholder="Enter detailed syllabus topics..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl"></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Save Lesson Plan</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('lp-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('lessonPlans', {
+          courseCode: fd.get('courseCode').trim().toUpperCase(),
+          hours: fd.get('hours'),
+          moduleTitle: fd.get('moduleTitle').trim(),
+          topics: fd.get('topics').trim()
+        });
+        showToast('Lesson plan added.');
+        closeModal();
+      });
+    }
+
+    function renderCoAttainmentView() {
+      const courseMarks = state.coSelectedCourse
+        ? state.marks.filter(m => m.courseCode === state.coSelectedCourse)
+        : state.marks;
+      const avgPct = courseMarks.length > 0
+        ? Math.round(courseMarks.reduce((acc, m) => acc + ((Number(m.obtained) / (Number(m.maxMarks) || 30)) * 100), 0) / courseMarks.length)
+        : 0;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center gap-4">
+            <select id="co-course-select" class="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+              <option value="">All Courses</option>
+              ${state.courses.map(c => `<option value="${esc(c.code)}" ${state.coSelectedCourse === c.code ? 'selected' : ''}>${esc(c.code)} - ${esc(c.name)}</option>`).join('')}
+            </select>
+            <select id="co-type-select" class="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+              <option value="CIA" ${state.coSelectedType === 'CIA' ? 'selected' : ''}>CIA (Internal Assessment)</option>
+              <option value="TEE" ${state.coSelectedType === 'TEE' ? 'selected' : ''}>TEE (Semester End Exam)</option>
+            </select>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <h3 class="text-sm font-bold text-slate-900 mb-4">Course Outcomes (COs) Attainment Summary</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+              {['CO1','CO2','CO3','CO4','CO5'].map((co, i) => {
+                const pct = courseMarks.length > 0 ? Math.min(100, Math.max(0, avgPct - (i * 2))) : 0;
+                return \`
+                  <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                    <div class="flex items-center justify-between text-xs font-bold">
+                      <span class="text-indigo-600">\${co}</span>
+                      <span class="text-slate-900">\${pct}%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-200 rounded-full mt-2 overflow-hidden">
+                      <div class="h-full bg-indigo-600 rounded-full" style="width: \${pct}%"></div>
+                    </div>
+                  </div>
+                \`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 13. ATTENDANCE MODULE (CLASS-SCOPED MARKING & SUBJECT-WISE STUDENT VIEW)
+    // =========================================================================
+    function renderAttendanceView() {
+      const canMark = state.role === 'teacher' || state.role === 'hod';
+
+      if (!canMark) {
+        const stu = state.currentStudent || {};
+        const mySessions = state.attendance.filter(a => a.records && stu.id && a.records[stu.id]);
+        const byCourse = {};
+        mySessions.forEach(s => {
+          const key = s.courseCode || 'GEN';
+          if (!byCourse[key]) byCourse[key] = { code: key, name: s.courseName || key, total: 0, present: 0, logs: [] };
+          byCourse[key].total++;
+          const st = s.records[stu.id];
+          if (st === 'P') byCourse[key].present++;
+          byCourse[key].logs.push({ date: s.date, status: st });
+        });
+        const subjects = Object.values(byCourse);
+
+        return `
+          <div class="space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">My Subject-Wise Attendance</h3>
+                <p class="text-xs text-slate-500">Tap any subject to inspect date-wise attendance logs</p>
+              </div>
+              <div class="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-xl">
+                Total Classes: ${mySessions.length}
+              </div>
+            </div>
+
+            ${subjects.length === 0 ? `
+              <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+                No attendance records recorded for your USN yet.
+              </div>
+            ` : `
+              <div class="space-y-3">
+                ${subjects.map(sub => {
+                  const pct = sub.total > 0 ? Math.round((sub.present / sub.total) * 100) : 0;
+                  const isOpen = state.expandedSubject === sub.code;
+                  return `
+                    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                      <button data-toggle-sub="${esc(sub.code)}" class="w-full p-5 flex items-center justify-between text-left hover:bg-slate-50 transition">
+                        <div>
+                          <div class="text-xs font-bold text-indigo-600">${esc(sub.code)} (${sub.present}/${sub.total})</div>
+                          <div class="text-sm font-bold text-slate-900 mt-0.5">${esc(sub.name)}</div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                          <span class="px-3 py-1 rounded-full text-xs font-bold ${pct >= 75 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${pct}%</span>
+                          <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
+                        </div>
+                      </button>
+                      ${isOpen ? `
+                        <div class="border-t border-slate-100 divide-y divide-slate-100 bg-slate-50/50 px-5 py-2 text-xs">
+                          ${sub.logs.map(l => `
+                            <div class="py-2.5 flex items-center justify-between">
+                              <span class="font-medium text-slate-700">${esc(l.date)}</span>
+                              <span class="font-bold ${l.status === 'P' ? 'text-emerald-600' : 'text-rose-600'}">${l.status === 'P' ? '1 / 1 (Present)' : '0 / 1 (Absent)'}</span>
+                            </div>
+                          `).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      }
+
+      // Teacher & HOD Attendance Marking View
+      const myEmail = (state.userProfile?.email || state.user?.email || '').toLowerCase();
+      const availableAllocs = state.role === 'hod'
+        ? state.classAssignments
+        : state.classAssignments.filter(c => (c.teacherEmail || '').toLowerCase() === myEmail);
+
+      const selectedAlloc = availableAllocs.find(a => a.id === state.attSelectedAllocationId) || availableAllocs[0] || null;
+      const activeSem = selectedAlloc ? selectedAlloc.semester : state.attSelectedSem;
+      const activeSec = selectedAlloc ? (selectedAlloc.section || 'A') : state.attSelectedSec;
+      const activeCourseVal = selectedAlloc
+        ? `${selectedAlloc.courseCode}|${selectedAlloc.courseName}`
+        : (state.attSelectedCourse || (state.courses[0] ? `${state.courses[0].code}|${state.courses[0].name}` : 'GEN101|General Subject'));
+
+      const classStudents = state.students.filter(s => s.semester === activeSem && (s.section || 'A') === activeSec);
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-base font-bold text-slate-900">Mark Class Attendance</h3>
+                <p class="text-xs text-slate-500">Select your class & subject to load its enrolled student roster</p>
+              </div>
+              <button id="att-add-class-shortcut" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-xl transition">
+                + Manage My Classes
+              </button>
+            </div>
+
+            <form id="mark-attendance-form" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Select Handled Class & Subject</label>
+                  ${availableAllocs.length > 0 ? `
+                    <select id="att-allocation-select" class="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium">
+                      ${availableAllocs.map(a => `
+                        <option value="${a.id}" ${selectedAlloc?.id === a.id ? 'selected' : ''}>
+                          ${esc(a.courseCode)} — ${esc(a.semester)} (Sec ${esc(a.section || 'A')})
+                        </option>
+                      `).join('')}
+                    </select>
+                  ` : `
+                    <div class="grid grid-cols-2 gap-2">
+                      <select id="att-custom-sem" class="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                        ${[1,2,3,4,5,6,7,8].map(n => {
+                          const v = `${n} - Semester`;
+                          return `<option value="${v}" ${activeSem === v ? 'selected' : ''}>${v}</option>`;
+                        }).join('')}
+                      </select>
+                      <select id="att-custom-sec" class="px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
+                        ${['A','B','C','D'].map(sec => `<option value="${sec}" ${activeSec === sec ? 'selected' : ''}>Sec ${sec}</option>`).join('')}
+                      </select>
+                    </div>
+                  `}
+                  <input type="hidden" name="semester" value="${esc(activeSem)}" />
+                  <input type="hidden" name="section" value="${esc(activeSec)}" />
+                  <input type="hidden" name="course" value="${esc(activeCourseVal)}" />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">Session Date</label>
+                  <input type="date" id="att-date-input" name="date" required value="${esc(state.attSelectedDate)}" class="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+                </div>
+
+                <div class="flex items-end gap-2">
+                  <button type="button" id="mark-all-present-btn" class="flex-1 py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-xl">All Present</button>
+                  <button type="button" id="mark-all-absent-btn" class="flex-1 py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-xl">All Absent</button>
+                </div>
+              </div>
+
+              ${classStudents.length === 0 ? `
+                <div class="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <p class="text-xs text-slate-500">No students enrolled in <strong>${esc(activeSem)} • Section ${esc(activeSec)}</strong> yet.</p>
+                  <button type="button" id="att-empty-add-stu" class="mt-3 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl">
+                    + Add Students to ${esc(activeSem)} (Sec ${esc(activeSec)})
+                  </button>
+                </div>
+              ` : `
+                <div class="border border-slate-200 rounded-xl overflow-hidden">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase text-slate-500">
+                        <th class="py-3 px-4">USN</th>
+                        <th class="py-3 px-4">Student Name</th>
+                        <th class="py-3 px-4 text-right">Attendance Status</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      ${classStudents.map(stu => `
+                        <tr>
+                          <td class="py-3 px-4 font-bold text-indigo-600">${esc(stu.usn)}</td>
+                          <td class="py-3 px-4 font-medium text-slate-900">${esc(stu.fullName)}</td>
+                          <td class="py-3 px-4 text-right space-x-3">
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-700 font-semibold">
+                              <input type="radio" name="att_${stu.id}" value="P" checked class="accent-emerald-600" /> Present
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer text-rose-600 font-semibold">
+                              <input type="radio" name="att_${stu.id}" value="A" class="accent-rose-600" /> Absent
+                            </label>
+                          </td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+                <div class="flex justify-end">
+                  <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm">
+                    Save Class Attendance (${classStudents.length} Students)
+                  </button>
+                </div>
+              `}
+            </form>
+          </div>
+
+          <!-- Recent Attendance Sessions -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Recorded Attendance Sessions (${state.attendance.length})</h3>
+            ${state.attendance.length === 0 ? `<p class="text-xs text-slate-400">No sessions recorded yet.</p>` : `
+              <div class="space-y-2">
+                ${state.attendance.map(sess => {
+                  const vals = Object.values(sess.records || {});
+                  const p = vals.filter(v => v === 'P').length;
+                  return `
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs">
+                      <div>
+                        <span class="font-bold text-indigo-600">${esc(sess.courseCode)}</span> &bull;
+                        <span class="font-semibold text-slate-800">${esc(sess.semester || '')} (Sec ${esc(sess.section || 'A')})</span> &bull;
+                        <span class="text-slate-500">${esc(sess.date)}</span>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <span class="font-bold text-emerald-700">${p}/${vals.length} Present</span>
+                        <button data-del-att="${sess.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 14. STUDENT MARKS & INTERNAL ASSESSMENTS MODULE
+    // =========================================================================
+    function renderMarksView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      const stu = state.currentStudent;
+      const visibleMarks = canManage
+        ? state.marks
+        : state.marks.filter(m => stu && (m.studentId === stu.id || (stu.usn && m.usn === stu.usn)));
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">${canManage ? 'Internal Assessment & Exam Marks' : 'My Assessment Marks'}</h3>
+              <p class="text-xs text-slate-500">IA1, IA2, IA3, Lab & Semester End Examination scores</p>
+            </div>
+            ${canManage ? `
+              <button id="add-marks-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+                + Enter Marks
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            ${visibleMarks.length === 0 ? `
+              <div class="p-12 text-center text-xs text-slate-500">No assessment marks entered yet.</div>
+            ` : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase text-slate-500">
+                      <th class="py-3.5 px-4">Subject</th>
+                      <th class="py-3.5 px-4">Student</th>
+                      <th class="py-3.5 px-4">Occasion</th>
+                      <th class="py-3.5 px-4">Score</th>
+                      ${canManage ? `<th class="py-3.5 px-4 text-right">Action</th>` : ''}
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${visibleMarks.map(m => `
+                      <tr>
+                        <td class="py-3.5 px-4 font-bold text-indigo-600">${esc(m.courseCode)}</td>
+                        <td class="py-3.5 px-4 font-medium text-slate-900">${esc(m.studentName)} <span class="text-slate-400">(${esc(m.usn)})</span></td>
+                        <td class="py-3.5 px-4"><span class="px-2 py-0.5 rounded-md bg-slate-100 font-semibold">${esc(m.occasion)}</span></td>
+                        <td class="py-3.5 px-4 font-bold text-slate-900">${esc(m.obtained)} / ${esc(m.maxMarks)}</td>
+                        ${canManage ? `
+                          <td class="py-3.5 px-4 text-right">
+                            <button data-del-mark="${m.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                          </td>
+                        ` : ''}
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function openMarksModal() {
+      if (state.students.length === 0) {
+        showToast('Please add students to the database first before entering marks.', 'info');
+        return;
+      }
+      openModal('Enter Student Assessment Marks', `
+        <form id="marks-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Student *</label>
+              <select name="studentId" required class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                ${state.students.map(s => `<option value="${s.id}">${esc(s.usn)} - ${esc(s.fullName)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+              <input type="text" name="courseCode" required placeholder="e.g., BCS301" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Assessment Occasion *</label>
+              <select name="occasion" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                <option value="IA1">IA1 (Internal Assessment 1)</option>
+                <option value="IA2">IA2 (Internal Assessment 2)</option>
+                <option value="IA3">IA3 (Internal Assessment 3)</option>
+                <option value="LAB">Lab / Practical</option>
+                <option value="TEE">TEE (Semester End Exam)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Obtained *</label>
+                <input type="number" step="0.5" name="obtained" required placeholder="26" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Max Marks *</label>
+                <input type="number" name="maxMarks" required value="30" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl" />
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Save Marks</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('marks-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const stu = state.students.find(s => s.id === fd.get('studentId'));
+        await safeAddDoc('marks', {
+          studentId: stu?.id || '',
+          studentName: stu?.fullName || '',
+          usn: stu?.usn || '',
+          courseCode: fd.get('courseCode').trim().toUpperCase(),
+          occasion: fd.get('occasion'),
+          obtained: fd.get('obtained'),
+          maxMarks: fd.get('maxMarks')
+        });
+        showToast('Marks saved.');
+        closeModal();
+      });
+    }
+
+    // =========================================================================
+    // 15. ASSIGNMENTS & SHARED MATERIALS (WITH FILE UPLOAD & DOWNLOAD)
+    // =========================================================================
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) return resolve(null);
+        if (file.size > 700 * 1024) {
+          reject(new Error('File size must be under 700 KB for direct cloud upload. For larger files, paste a Drive/Cloud link.'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => resolve({
+          fileName: file.name,
+          fileType: file.type || 'application/octet-stream',
+          fileSize: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+          fileData: reader.result
+        });
+        reader.onerror = () => reject(new Error('Failed to read selected file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderAssignmentsView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      const stu = state.currentStudent;
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Course Assignments</h3>
+              <p class="text-xs text-slate-500">Issue dates, deadlines, downloadable question files, and student uploads</p>
+            </div>
+            ${canManage ? `
+              <button id="add-assignment-btn" class="px-4 py-2.5 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition inline-flex items-center gap-1.5 self-start">
+                <i data-lucide="plus" class="w-4 h-4"></i> Post Assignment
+              </button>
+            ` : ''}
+          </div>
+
+          ${state.assignments.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+              No assignments posted yet.
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.assignments.map(a => {
+                const submissions = Array.isArray(a.submissions) ? a.submissions : [];
+                const mySub = stu ? submissions.find(sub => sub.studentId === stu.id || (stu.usn && sub.usn === stu.usn)) : null;
+
+                return `
+                  <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <span class="px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[11px] font-bold">${esc(a.courseCode)}</span>
+                        ${canManage ? `<button data-del-asg="${a.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                      </div>
+                      <h4 class="text-sm font-bold text-slate-900 mt-2">${esc(a.title)}</h4>
+                      <p class="text-xs text-slate-600 mt-1 whitespace-pre-line">${esc(a.topics || a.description || '')}</p>
+
+                      ${a.fileData ? `
+                        <div class="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                          <div class="flex items-center gap-2 min-w-0">
+                            <i data-lucide="file-text" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                            <span class="text-xs font-medium text-slate-700 truncate">${esc(a.fileName || 'Assignment_File')}</span>
+                            <span class="text-[10px] text-slate-400 shrink-0">${esc(a.fileSize || '')}</span>
+                          </div>
+                          <a href="${esc(a.fileData)}" download="${esc(a.fileName || 'assignment')}" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold rounded-lg shrink-0 inline-flex items-center gap-1">
+                            <i data-lucide="download" class="w-3 h-3"></i> Download
+                          </a>
+                        </div>
+                      ` : ''}
+
+                      ${state.role === 'student' ? `
+                        <div class="mt-4 pt-3 border-t border-slate-100">
+                          ${mySub ? `
+                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                              <div class="min-w-0">
+                                <div class="font-bold text-emerald-800 flex items-center gap-1">
+                                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Submitted: ${esc(mySub.fileName)}
+                                </div>
+                                <div class="text-[10px] text-emerald-700 mt-0.5">Uploaded on ${esc(mySub.submittedAt || '')}</div>
+                              </div>
+                              <button data-upload-sub-asg="${a.id}" class="px-2.5 py-1 bg-white text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-lg text-[11px] font-semibold shrink-0">
+                                Re-upload
+                              </button>
+                            </div>
+                          ` : `
+                            <button data-upload-sub-asg="${a.id}" class="w-full py-2.5 px-3 rounded-xl border border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                              <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Assignment File (PDF / Doc / Image)
+                            </button>
+                          `}
+                        </div>
+                      ` : `
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                          <span class="text-xs text-slate-500">Student Submissions: <strong class="text-slate-900">${submissions.length}</strong></span>
+                          ${submissions.length > 0 ? `
+                            <button data-view-asg-subs="${a.id}" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg transition">
+                              View Submissions (${submissions.length})
+                            </button>
+                          ` : ''}
+                        </div>
+                      `}
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Issued: ${esc(a.issueDate)}</span>
+                      <span class="font-bold text-rose-600">Due: ${esc(a.dueDate)}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openAssignmentModal() {
+      openModal('Post New Assignment', `
+        <form id="assignment-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject *</label>
+              <select name="course" required class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                ${state.courses.length === 0
+                  ? `<option value="GEN101|General Subject">GEN101 - General Subject</option>`
+                  : state.courses.map(c => `<option value="${esc(c.code)}|${esc(c.name)}">${esc(c.code)} - ${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Assignment Title *</label>
+              <input type="text" name="title" required placeholder="e.g., Assignment 1 - Module 1 & 2" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Issue Date *</label>
+              <input type="date" name="issueDate" required value="${new Date().toISOString().split('T')[0]}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Due Date *</label>
+              <input type="date" name="dueDate" required class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Attach Question Paper / File (Optional, max 700 KB)</label>
+              <input type="file" name="attachment" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.zip" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Topics & Instructions *</label>
+              <textarea name="topics" rows="3" required placeholder="List questions or submission guidelines..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl"></textarea>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Publish Assignment</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('assignment-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const [courseCode, courseName] = (fd.get('course') || 'GEN101|General').split('|');
+        const fileObj = fd.get('attachment');
+        let filePayload = {};
+
+        try {
+          if (fileObj && fileObj.size > 0) {
+            const parsed = await readFileAsDataUrl(fileObj);
+            if (parsed) filePayload = parsed;
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+          return;
+        }
+
+        await safeAddDoc('assignments', {
+          courseCode,
+          courseName,
+          title: fd.get('title').trim(),
+          issueDate: fd.get('issueDate'),
+          dueDate: fd.get('dueDate'),
+          topics: fd.get('topics').trim(),
+          submissions: [],
+          ...filePayload
+        });
+        showToast('Assignment published.');
+        closeModal();
+      });
+    }
+
+    function openStudentSubmissionModal(asg) {
+      const stu = state.currentStudent;
+      openModal(`Upload Submission — ${asg.title}`, `
+        <form id="student-sub-form" class="space-y-4">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div><span class="text-slate-500">Student:</span> <strong class="text-slate-900">${esc(stu?.fullName || 'Student')}</strong> (${esc(stu?.usn || '')})</div>
+            <div class="mt-0.5"><span class="text-slate-500">Course:</span> <strong class="text-indigo-600">${esc(asg.courseCode)}</strong></div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Select Assignment File * (PDF, DOCX, Image, ZIP — max 700 KB)</label>
+            <input type="file" name="subFile" required accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.zip" class="w-full px-3 py-2.5 text-xs border border-slate-200 rounded-xl bg-slate-50 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Remarks / Note (Optional)</label>
+            <input type="text" name="remarks" placeholder="Any notes for your faculty..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Upload File</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('student-sub-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const fileObj = fd.get('subFile');
+        if (!fileObj || fileObj.size === 0) {
+          showToast('Please select a file to upload.', 'error');
+          return;
+        }
+        try {
+          const parsed = await readFileAsDataUrl(fileObj);
+          const existingSubs = Array.isArray(asg.submissions) ? asg.submissions : [];
+          const filteredSubs = existingSubs.filter(s => s.studentId !== stu?.id && (!stu?.usn || s.usn !== stu.usn));
+          filteredSubs.push({
+            studentId: stu?.id || state.user?.uid || '',
+            studentName: stu?.fullName || state.userProfile?.name || 'Student',
+            usn: stu?.usn || '',
+            remarks: (fd.get('remarks') || '').trim(),
+            submittedAt: new Date().toLocaleDateString(),
+            ...parsed
+          });
+          await safeUpdateDoc('assignments', asg.id, { submissions: filteredSubs });
+          showToast('Assignment file uploaded successfully!');
+          closeModal();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    function openAssignmentSubmissionsModal(asg) {
+      const subs = Array.isArray(asg.submissions) ? asg.submissions : [];
+      openModal(`Submissions — ${asg.title}`, `
+        <div class="space-y-3">
+          ${subs.length === 0 ? `<p class="text-xs text-slate-500 text-center py-6">No submissions uploaded yet.</p>` : subs.map(s => `
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-xs">
+              <div class="min-w-0">
+                <div class="font-bold text-slate-900">${esc(s.studentName)} <span class="text-indigo-600">(${esc(s.usn)})</span></div>
+                <div class="text-slate-600 truncate mt-0.5">${esc(s.fileName)} &bull; ${esc(s.fileSize || '')} &bull; ${esc(s.submittedAt || '')}</div>
+                ${s.remarks ? `<div class="text-[11px] text-slate-500 mt-0.5">Note: ${esc(s.remarks)}</div>` : ''}
+              </div>
+              <a href="${esc(s.fileData)}" download="${esc(s.fileName || 'submission')}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg shrink-0 inline-flex items-center gap-1">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download
+              </a>
+            </div>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    function renderMaterialsView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Shared Study Materials & Notes</h3>
+              <p class="text-xs text-slate-500">Uploaded module PDFs, lecture notes, question banks, and reference links</p>
+            </div>
+            ${canManage ? `
+              <button id="add-material-btn" class="px-4 py-2.5 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition inline-flex items-center gap-1.5 self-start">
+                <i data-lucide="upload" class="w-4 h-4"></i> Upload / Share Material
+              </button>
+            ` : ''}
+          </div>
+
+          ${state.materials.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+              No shared study materials uploaded yet.
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${state.materials.map(mat => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-center justify-between">
+                      <span class="px-2.5 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[11px] font-bold">${esc(mat.courseCode)}</span>
+                      ${canManage ? `<button data-del-mat="${mat.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                    </div>
+                    <h4 class="text-sm font-bold text-slate-900 mt-2">${esc(mat.title)}</h4>
+                    <p class="text-xs text-slate-500 mt-1">${esc(mat.description || '')}</p>
+                  </div>
+
+                  <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                    ${mat.fileData ? `
+                      <a href="${esc(mat.fileData)}" download="${esc(mat.fileName || 'study_material')}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Download ${esc(mat.fileName ? mat.fileName.slice(0, 18) : 'File')}
+                      </a>
+                    ` : ''}
+                    ${mat.link ? `
+                      <a href="${esc(mat.link)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Open Link
+                      </a>
+                    ` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openMaterialModal() {
+      openModal('Upload / Share Study Material', `
+        <form id="material-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Subject *</label>
+            <select name="courseCode" required class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+              ${state.courses.length === 0
+                ? `<option value="GEN101">GEN101 - General Subject</option>`
+                : state.courses.map(c => `<option value="${esc(c.code)}">${esc(c.code)} - ${esc(c.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Material Title *</label>
+            <input type="text" name="title" required placeholder="e.g., Module 1 & 2 Lecture Notes" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Upload File (PDF, PPT, DOCX, Image — max 700 KB)</label>
+            <input type="file" name="materialFile" accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.zip" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-slate-50 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">External Resource URL (Optional — for larger files/videos)</label>
+            <input type="url" name="link" placeholder="https://drive.google.com/..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Description / Notes</label>
+            <textarea name="description" rows="2" placeholder="Summary of topics covered..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl"></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Share Material</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('material-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const fileObj = fd.get('materialFile');
+        const link = fd.get('link').trim();
+        let filePayload = {};
+
+        try {
+          if (fileObj && fileObj.size > 0) {
+            const parsed = await readFileAsDataUrl(fileObj);
+            if (parsed) filePayload = parsed;
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+          return;
+        }
+
+        if (!filePayload.fileData && !link) {
+          showToast('Please upload a file or provide a resource link.', 'error');
+          return;
+        }
+
+        await safeAddDoc('materials', {
+          courseCode: fd.get('courseCode'),
+          title: fd.get('title').trim(),
+          link,
+          description: fd.get('description').trim(),
+          ...filePayload
+        });
+        showToast('Study material shared.');
+        closeModal();
+      });
+    }
+
+    // =========================================================================
+    // 16. CALENDAR, QUIZZES, SURVEYS, ANNOUNCEMENTS, PROFILE, SETTINGS
+    // =========================================================================
+    function renderCalendarView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      const eventsForDate = state.calendarEvents.filter(ev => ev.date === state.selectedCalendarDate);
+
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+              <label class="text-xs font-semibold text-slate-700">Select Date:</label>
+              <input type="date" id="cal-date-picker" value="${esc(state.selectedCalendarDate)}" class="px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl" />
+            </div>
+            ${canManage ? `
+              <button id="add-cal-event-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition inline-flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-4 h-4"></i> Schedule Class / Event
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200 p-6">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">Schedule for ${esc(state.selectedCalendarDate)}</h3>
+            ${eventsForDate.length === 0 ? `
+              <p class="text-xs text-slate-400 py-6 text-center">No classes or events scheduled for this date.</p>
+            ` : `
+              <div class="space-y-3">
+                ${eventsForDate.map(ev => `
+                  <div class="p-4 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                    <div>
+                      <div class="text-xs font-bold text-indigo-600">${esc(ev.courseCode)} &bull; ${esc(ev.timeSlot)}</div>
+                      <div class="text-sm font-bold text-slate-900 mt-0.5">${esc(ev.title)}</div>
+                    </div>
+                    ${canManage ? `<button data-del-cal="${ev.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function openCalendarEventModal() {
+      openModal('Schedule Class / Academic Event', `
+        <form id="cal-event-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Date *</label>
+              <input type="date" name="date" required value="${esc(state.selectedCalendarDate)}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Time Slot *</label>
+              <input type="text" name="timeSlot" required placeholder="e.g., 09:00 AM - 10:00 AM" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code</label>
+              <input type="text" name="courseCode" placeholder="e.g., BCS301" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Class / Event Title *</label>
+              <input type="text" name="title" required placeholder="e.g., Data Structures Lecture" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Save Schedule</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('cal-event-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('calendarEvents', {
+          date: fd.get('date'),
+          timeSlot: fd.get('timeSlot').trim(),
+          courseCode: fd.get('courseCode').trim().toUpperCase(),
+          title: fd.get('title').trim()
+        });
+        showToast('Event scheduled.');
+        closeModal();
+      });
+    }
+
+    function renderQuizzesView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Online Quizzes</h3>
+              <p class="text-xs text-slate-500">Scheduled MCQ tests and practice assessments</p>
+            </div>
+            ${canManage ? `
+              <button id="add-quiz-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+                + Create Quiz
+              </button>
+            ` : ''}
+          </div>
+          ${state.quizzes.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">No quizzes scheduled yet.</div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.quizzes.map(q => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div class="text-xs font-bold text-rose-600">${esc(q.courseCode)}</div>
+                  <h4 class="text-sm font-bold text-slate-900 mt-1">${esc(q.title)}</h4>
+                  <p class="text-xs text-slate-500 mt-1">Duration: ${esc(q.duration || '30 mins')} &bull; Date: ${esc(q.date)}</p>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openQuizModal() {
+      openModal('Create Quiz', `
+        <form id="quiz-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Subject Code *</label>
+            <input type="text" name="courseCode" required placeholder="e.g., BCS301" class="w-full px-3.5 py-2 text-xs uppercase border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Quiz Title *</label>
+            <input type="text" name="title" required placeholder="e.g., Unit 1 Quick Quiz" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Date *</label>
+              <input type="date" name="date" required value="${new Date().toISOString().split('T')[0]}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Duration</label>
+              <input type="text" name="duration" value="30 mins" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Publish Quiz</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('quiz-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('quizzes', {
+          courseCode: fd.get('courseCode').trim().toUpperCase(),
+          title: fd.get('title').trim(),
+          date: fd.get('date'),
+          duration: fd.get('duration').trim()
+        });
+        showToast('Quiz created.');
+        closeModal();
+      });
+    }
+
+    function renderSurveysView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Course Exit & Campus Surveys</h3>
+              <p class="text-xs text-slate-500">Student feedback forms and quality evaluations</p>
+            </div>
+            ${canManage ? `
+              <button id="add-survey-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+                + New Survey
+              </button>
+            ` : ''}
+          </div>
+          ${state.surveys.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">No active surveys available.</div>
+          ` : `
+            <div class="space-y-3">
+              ${state.surveys.map(sv => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <h4 class="text-sm font-bold text-slate-900">${esc(sv.title)}</h4>
+                  <p class="text-xs text-slate-600 mt-1">${esc(sv.description)}</p>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openSurveyModal() {
+      openModal('Create Feedback Survey', `
+        <form id="survey-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Survey Title *</label>
+            <input type="text" name="title" required placeholder="e.g., Mid-Semester Course Feedback" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Description *</label>
+            <textarea name="description" rows="3" required placeholder="Describe the survey purpose..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl"></textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Publish Survey</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('survey-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('surveys', {
+          title: fd.get('title').trim(),
+          description: fd.get('description').trim()
+        });
+        showToast('Survey published.');
+        closeModal();
+      });
+    }
+
+    function renderAnnouncementsView() {
+      const canManage = state.role === 'teacher' || state.role === 'hod';
+      return `
+        <div class="space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Department Circulars & Announcements</h3>
+              <p class="text-xs text-slate-500">Official notices from HOD and faculty members</p>
+            </div>
+            ${canManage ? `
+              <button id="add-announcement-btn" class="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700">
+                + Post Announcement
+              </button>
+            ` : ''}
+          </div>
+
+          ${state.announcements.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">No announcements posted yet.</div>
+          ` : `
+            <div class="space-y-3">
+              ${state.announcements.map(a => `
+                <div class="bg-white rounded-2xl border border-slate-200 p-5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">${esc(a.category || 'Circular')}</span>
+                      <h4 class="text-sm font-bold text-slate-900">${esc(a.title)}</h4>
+                    </div>
+                    ${canManage ? `<button data-del-ann="${a.id}" class="text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                  </div>
+                  <p class="text-xs text-slate-600 mt-2 leading-relaxed">${esc(a.content)}</p>
+                  <div class="text-[11px] text-slate-400 mt-3">Posted by ${esc(a.postedBy || 'Administration')}</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openAnnouncementModal() {
+      openModal('Post Department Announcement', `
+        <form id="announcement-form" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Notice Title *</label>
+              <input type="text" name="title" required placeholder="e.g., IA-1 Time Table Released" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+              <select name="category" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                <option value="Circular">Circular</option>
+                <option value="Examination">Examination</option>
+                <option value="Event">Event</option>
+              </select>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Message Content *</label>
+              <textarea name="content" rows="4" required placeholder="Write announcement details..." class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl"></textarea>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-4 border-t border-slate-100">
+            <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Cancel</button>
+            <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-xl">Broadcast Notice</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('announcement-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await safeAddDoc('announcements', {
+          title: fd.get('title').trim(),
+          category: fd.get('category'),
+          content: fd.get('content').trim(),
+          postedBy: state.userProfile?.name || 'HOD / Faculty'
+        });
+        showToast('Announcement posted.');
+        closeModal();
+      });
+    }
+
+    function renderStudentProfileView() {
+      const stu = state.currentStudent || {};
+      return `
+        <div class="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+          <div class="bg-gradient-to-r from-indigo-600 to-violet-600 p-6 text-white text-center">
+            <div class="w-16 h-16 rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center text-2xl font-extrabold mx-auto mb-3">
+              ${esc((stu.fullName || 'S').charAt(0).toUpperCase())}
+            </div>
+            <h2 class="text-lg font-bold">${esc(stu.fullName || 'Student')}</h2>
+            <p class="text-xs text-indigo-100 font-semibold mt-0.5">${esc(stu.usn || 'USN Not Assigned')}</p>
+          </div>
+          <div class="divide-y divide-slate-100 text-xs">
+            ${[
+              { label: 'Email', value: stu.email || state.user?.email || '—', icon: 'mail' },
+              { label: 'Mobile', value: stu.mobile || 'Not provided', icon: 'phone' },
+              { label: 'Course / Program', value: stu.course || 'B.E. Engineering', icon: 'graduation-cap' },
+              { label: 'Term / Semester', value: stu.semester || state.settings.currentSemester, icon: 'layers' },
+              { label: 'Section', value: stu.section || 'A', icon: 'hash' },
+              { label: 'Guardian', value: stu.guardianName ? `${stu.guardianName} (${stu.guardianPhone || ''})` : 'Not provided', icon: 'users' }
+            ].map(row => `
+              <div class="px-6 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-3 text-slate-500">
+                  <i data-lucide="${row.icon}" class="w-4 h-4 text-slate-400"></i>
+                  <span>${row.label}</span>
+                </div>
+                <span class="font-semibold text-slate-900">${esc(row.value)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettingsView() {
+      return `
+        <div class="max-w-2xl bg-white rounded-2xl border border-slate-200 p-6">
+          <h3 class="text-base font-bold text-slate-900 mb-1">Institutional Settings (HOD Admin)</h3>
+          <p class="text-xs text-slate-500 mb-5">Configure college name, department header, and active academic term.</p>
+          <form id="college-settings-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">College Name</label>
+              <input type="text" name="collegeName" required value="${esc(state.settings.collegeName)}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Department Name</label>
+              <input type="text" name="departmentName" required value="${esc(state.settings.departmentName)}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Academic Year</label>
+                <input type="text" name="academicYear" required value="${esc(state.settings.academicYear)}" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Active Semester</label>
+                <select name="currentSemester" class="w-full px-3.5 py-2 text-xs border border-slate-200 rounded-xl">
+                  ${[1,2,3,4,5,6,7,8].map(n => {
+                    const val = `${n} - Semester`;
+                    return `<option value="${val}" ${state.settings.currentSemester === val ? 'selected' : ''}>${val}</option>`;
+                  }).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="pt-3">
+              <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl">
+                Save Institutional Settings
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 17. EVENT BINDINGS (SHELL & ACTIVE VIEW)
+    // =========================================================================
+    function bindShellEvents() {
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.getAttribute('data-nav');
+          state.mobileMenuOpen = false;
+          render();
+        });
+      });
+
+      document.getElementById('open-sidebar-btn')?.addEventListener('click', () => {
+        state.mobileMenuOpen = true;
+        render();
+      });
+
+      document.getElementById('close-sidebar-btn')?.addEventListener('click', () => {
+        state.mobileMenuOpen = false;
+        render();
+      });
+
+      document.getElementById('mobile-backdrop')?.addEventListener('click', () => {
+        state.mobileMenuOpen = false;
+        render();
+      });
+
+      const handleLogout = async () => {
+        if (!auth) return;
+        try {
+          state.role = null;
+          state.userProfile = null;
+          state.currentStudent = null;
+          state.activeTab = 'dashboard';
+          unsubscribers.forEach(u => u());
+          unsubscribers.length = 0;
+          await signOut(auth);
+          showToast('Signed out of GMITSphere.');
+        } catch (e) {
+          render();
+        }
+      };
+
+      document.getElementById('switch-role-btn')?.addEventListener('click', handleLogout);
+      document.getElementById('topbar-logout-btn')?.addEventListener('click', handleLogout);
+
+      document.getElementById('topbar-term-btn')?.addEventListener('click', () => {
+        openModal('Select Academic Term & Semester', `
+          <form id="quick-term-form" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Academic Year / Curriculum</label>
+              <select name="academicYear" class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500">
+                ${['2024-2025', '2025-2026', '2026-2027', '2027-2028'].map(yr => `
+                  <option value="${yr}" ${state.settings.academicYear === yr ? 'selected' : ''}>B.E in FY ${yr}</option>
+                `).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">Semester</label>
+              <select name="currentSemester" class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500">
+                ${[1, 2, 3, 4, 5, 6, 7, 8].map(n => {
+                  const val = `${n} - Semester`;
+                  return `<option value="${val}" ${state.settings.currentSemester === val ? 'selected' : ''}>${val}</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div class="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+              <button type="button" onclick="document.getElementById('modal-close-btn').click()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl">Cancel</button>
+              <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">Submit</button>
+            </div>
+          </form>
+        `);
+
+        document.getElementById('quick-term-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const academicYear = fd.get('academicYear');
+          const currentSemester = fd.get('currentSemester');
+          state.settings.academicYear = academicYear;
+          state.settings.currentSemester = currentSemester;
+          if (state.role === 'hod') {
+            await safeSetDoc('settings', 'collegeConfig', { academicYear, currentSemester });
+          }
+          closeModal();
+          showToast(`Switched to ${academicYear} • ${currentSemester}`);
+          render();
+        });
+      });
+    }
+
+    function bindViewEvents() {
+      document.getElementById('hod-quick-add-student')?.addEventListener('click', () => openStudentModal());
+      document.getElementById('teacher-quick-add-student')?.addEventListener('click', () => openStudentModal());
+      document.getElementById('hod-quick-add-teacher')?.addEventListener('click', () => openTeacherModal());
+      document.getElementById('teacher-add-class-btn')?.addEventListener('click', () => openClassAllocationModal());
+      document.getElementById('dash-empty-add-class')?.addEventListener('click', () => openClassAllocationModal());
+      document.getElementById('open-class-alloc-modal')?.addEventListener('click', () => openClassAllocationModal());
+
+      document.querySelectorAll('[data-open-class-roster]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [sem, sec] = btn.getAttribute('data-open-class-roster').split('|');
+          state.studentSemFilter = sem;
+          state.studentSecFilter = sec;
+          state.activeTab = 'students';
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-open-class-att]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const allocId = btn.getAttribute('data-open-class-att');
+          const alloc = state.classAssignments.find(a => a.id === allocId);
+          if (alloc) {
+            state.attSelectedAllocationId = alloc.id;
+            state.attSelectedSem = alloc.semester;
+            state.attSelectedSec = alloc.section || 'A';
+            state.attSelectedCourse = `${alloc.courseCode}|${alloc.courseName}`;
+          }
+          state.activeTab = 'attendance';
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-add-stu-for-class]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [semester, section, branch] = btn.getAttribute('data-add-stu-for-class').split('|');
+          openStudentModal(null, { semester, section, branch });
+        });
+      });
+
+      document.querySelectorAll('[data-del-alloc]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del-alloc');
+          openConfirm('Remove Class Allocation', 'Remove this subject/class from your list?', async () => {
+            await safeDeleteDoc('classAssignments', id);
+            showToast('Class allocation removed.');
+          });
+        });
+      });
+
+      document.getElementById('student-search-input')?.addEventListener('input', (e) => {
+        state.studentSearch = e.target.value;
+        render();
+        const input = document.getElementById('student-search-input');
+        if (input) {
+          input.focus();
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
+      });
+
+      document.getElementById('student-sem-filter')?.addEventListener('change', (e) => {
+        state.studentSemFilter = e.target.value;
+        render();
+      });
+
+      document.getElementById('student-sec-filter')?.addEventListener('change', (e) => {
+        state.studentSecFilter = e.target.value;
+        render();
+      });
+
+      document.getElementById('add-student-btn')?.addEventListener('click', () => openStudentModal());
+      document.getElementById('empty-add-student-btn')?.addEventListener('click', () => openStudentModal());
+
+      document.querySelectorAll('[data-edit-student]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const stu = state.students.find(s => s.id === btn.getAttribute('data-edit-student'));
+          if (stu) openStudentModal(stu);
+        });
+      });
+
+      document.querySelectorAll('[data-del-student]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del-student');
+          openConfirm('Delete Student Record', 'Are you sure you want to remove this student from the GMITSphere database?', async () => {
+            await safeDeleteDoc('students', id);
+            showToast('Student record deleted.');
+          });
+        });
+      });
+
+      document.getElementById('export-students-csv-btn')?.addEventListener('click', () => {
+        if (state.students.length === 0) {
+          showToast('No student records to export.', 'info');
+          return;
+        }
+        const headers = ['USN', 'Full Name', 'Email', 'Mobile', 'Branch', 'Semester', 'Section', 'Guardian'];
+        const rows = state.students.map(s => [
+          s.usn, s.fullName, s.email, s.mobile, s.course, s.semester, s.section, s.guardianName
+        ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
+        const csv = [headers.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `GMITSphere_Students_${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Student database exported to CSV.');
+      });
+
+      document.getElementById('add-teacher-btn')?.addEventListener('click', () => openTeacherModal());
+      document.querySelectorAll('[data-del-teacher]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-del-teacher');
+          openConfirm('Remove Faculty Record', 'Remove this teacher from the directory?', async () => {
+            await safeDeleteDoc('teachers', id);
+            showToast('Faculty record removed.');
+          });
+        });
+      });
+
+      document.getElementById('add-course-btn')?.addEventListener('click', () => openCourseModal());
+      document.querySelectorAll('[data-del-course]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('courses', btn.getAttribute('data-del-course'));
+          showToast('Subject removed.');
+        });
+      });
+
+      document.getElementById('lp-course-select')?.addEventListener('change', (e) => {
+        state.lessonPlanCourse = e.target.value;
+        render();
+      });
+      document.getElementById('add-lp-btn')?.addEventListener('click', () => openLessonPlanModal());
+
+      document.getElementById('co-course-select')?.addEventListener('change', (e) => {
+        state.coSelectedCourse = e.target.value;
+        render();
+      });
+      document.getElementById('co-type-select')?.addEventListener('change', (e) => {
+        state.coSelectedType = e.target.value;
+        render();
+      });
+
+      document.getElementById('att-add-class-shortcut')?.addEventListener('click', () => openClassAllocationModal());
+      document.getElementById('att-empty-add-stu')?.addEventListener('click', () => {
+        openStudentModal(null, { semester: state.attSelectedSem, section: state.attSelectedSec });
+      });
+
+      document.getElementById('att-allocation-select')?.addEventListener('change', (e) => {
+        const val = e.target.value;
+        state.attSelectedAllocationId = val;
+        const alloc = state.classAssignments.find(a => a.id === val);
+        if (alloc) {
+          state.attSelectedSem = alloc.semester;
+          state.attSelectedSec = alloc.section || 'A';
+          state.attSelectedCourse = `${alloc.courseCode}|${alloc.courseName}`;
+        }
+        render();
+      });
+
+      document.getElementById('att-custom-sem')?.addEventListener('change', (e) => {
+        state.attSelectedSem = e.target.value;
+        render();
+      });
+
+      document.getElementById('att-custom-sec')?.addEventListener('change', (e) => {
+        state.attSelectedSec = e.target.value;
+        render();
+      });
+
+      document.getElementById('att-date-input')?.addEventListener('change', (e) => {
+        state.attSelectedDate = e.target.value;
+        render();
+      });
+
+      document.querySelectorAll('[data-toggle-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.getAttribute('data-toggle-sub');
+          state.expandedSubject = state.expandedSubject === code ? null : code;
+          render();
+        });
+      });
+
+      document.getElementById('mark-all-present-btn')?.addEventListener('click', () => {
+        document.querySelectorAll('#mark-attendance-form input[value="P"]').forEach(r => r.checked = true);
+      });
+      document.getElementById('mark-all-absent-btn')?.addEventListener('click', () => {
+        document.querySelectorAll('#mark-attendance-form input[value="A"]').forEach(r => r.checked = true);
+      });
+
+      document.getElementById('mark-attendance-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const date = fd.get('date');
+        const semester = fd.get('semester') || state.attSelectedSem;
+        const section = fd.get('section') || state.attSelectedSec;
+        const [courseCode, courseName] = (fd.get('course') || 'GEN101|General').split('|');
+        const classStudents = state.students.filter(s => s.semester === semester && (s.section || 'A') === section);
+        const records = {};
+        classStudents.forEach(stu => {
+          records[stu.id] = fd.get(`att_${stu.id}`) || 'P';
+        });
+        await safeAddDoc('attendance', {
+          date,
+          semester,
+          section,
+          courseCode,
+          courseName,
+          records,
+          markedBy: state.userProfile?.name || 'Faculty'
+        });
+        showToast(`Attendance saved for ${semester} • Sec ${section}!`);
+      });
+
+      document.querySelectorAll('[data-del-att]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('attendance', btn.getAttribute('data-del-att'));
+          showToast('Attendance session deleted.');
+        });
+      });
+
+      document.getElementById('add-marks-btn')?.addEventListener('click', () => openMarksModal());
+      document.querySelectorAll('[data-del-mark]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('marks', btn.getAttribute('data-del-mark'));
+          showToast('Marks entry deleted.');
+        });
+      });
+
+      document.getElementById('add-assignment-btn')?.addEventListener('click', () => openAssignmentModal());
+      document.querySelectorAll('[data-del-asg]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('assignments', btn.getAttribute('data-del-asg'));
+          showToast('Assignment deleted.');
+        });
+      });
+
+      document.querySelectorAll('[data-upload-sub-asg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const asg = state.assignments.find(a => a.id === btn.getAttribute('data-upload-sub-asg'));
+          if (asg) openStudentSubmissionModal(asg);
+        });
+      });
+
+      document.querySelectorAll('[data-view-asg-subs]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const asg = state.assignments.find(a => a.id === btn.getAttribute('data-view-asg-subs'));
+          if (asg) openAssignmentSubmissionsModal(asg);
+        });
+      });
+
+      document.getElementById('add-material-btn')?.addEventListener('click', () => openMaterialModal());
+      document.querySelectorAll('[data-del-mat]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('materials', btn.getAttribute('data-del-mat'));
+          showToast('Material removed.');
+        });
+      });
+
+      document.getElementById('cal-date-picker')?.addEventListener('change', (e) => {
+        state.selectedCalendarDate = e.target.value;
+        render();
+      });
+      document.getElementById('add-cal-event-btn')?.addEventListener('click', () => openCalendarEventModal());
+      document.querySelectorAll('[data-del-cal]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('calendarEvents', btn.getAttribute('data-del-cal'));
+          showToast('Schedule removed.');
+        });
+      });
+
+      document.getElementById('add-quiz-btn')?.addEventListener('click', () => openQuizModal());
+      document.getElementById('add-survey-btn')?.addEventListener('click', () => openSurveyModal());
+      document.getElementById('add-announcement-btn')?.addEventListener('click', () => openAnnouncementModal());
+      document.querySelectorAll('[data-del-ann]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await safeDeleteDoc('announcements', btn.getAttribute('data-del-ann'));
+          showToast('Announcement deleted.');
+        });
+      });
+
+      document.getElementById('college-settings-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const updated = {
+          collegeName: fd.get('collegeName').trim(),
+          departmentName: fd.get('departmentName').trim(),
+          academicYear: fd.get('academicYear').trim(),
+          currentSemester: fd.get('currentSemester')
+        };
+        await safeSetDoc('settings', 'collegeConfig', updated);
+        state.settings = updated;
+        showToast('College settings updated.');
+        render();
+      });
+    }
+
+    // =========================================================================
+    // 18. BOOTSTRAP APPLICATION ON WINDOW LOAD
+    // =========================================================================
+    window.addEventListener('load', () => {
+      initFirebase();
+    });
+  </script>
+</body>
+</html>
